@@ -22,10 +22,9 @@ h1{margin:0;font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;letter-spaci
 button{font:inherit;color:inherit;cursor:pointer}
 .icon{background:none;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;font-size:20px}
 #status{padding:0 20px 8px;color:var(--mute);font-size:14px;min-height:22px}
-#status.err{color:var(--err)}
 ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-li{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--panel)}
-li:active{filter:brightness(.96)}
+li,.row{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--panel)}
+li:active,.row:active{filter:brightness(.96)}
 .nm{flex:1;min-width:0}
 .nm b{display:block;font-weight:600}
 .nm span{color:var(--mute);font-size:13px}
@@ -36,6 +35,7 @@ li:active{filter:brightness(.96)}
 .scrim.on{display:flex}
 .sheet{background:var(--panel);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
 .sheet h2{margin:0 0 2px;font:700 28px/1.1 "Barlow Condensed",system-ui,sans-serif}
+.sheet .row{margin:0 -20px;padding:14px 20px}
 .hint{color:var(--mute);font-size:14px;margin:0 0 16px}
 .stepper{display:flex;align-items:center;gap:10px;margin:8px 0 16px}
 .stepper button{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:none;font-size:26px}
@@ -45,159 +45,230 @@ li:active{filter:brightness(.96)}
 .seg button[aria-pressed=true]{background:var(--plate);color:var(--plate-ink);border-color:var(--plate);font-weight:600}
 .next{color:var(--mute);font-size:14px;margin:0 0 16px;min-height:20px}
 .main{width:100%;padding:16px;border:0;border-radius:14px;background:var(--btn);color:var(--btn-ink);font-weight:600}
-.main:disabled{opacity:.5}
+.alt{width:100%;padding:14px;border:1px solid var(--line);border-radius:14px;background:none;margin-top:8px}
+.danger{color:var(--err)}
 .link{display:block;margin:12px auto 0;background:none;border:0;color:var(--mute);padding:8px}
 label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .field{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
-.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:12px;z-index:9;display:none}
+.x{background:none;border:0;color:var(--mute);font-size:20px;padding:4px 8px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:12px;z-index:9;display:none;text-align:center}
 .toast.on{display:block}
 </style>
 </head>
 <body>
 <header>
   <div><h1>Gym</h1><p class="sub" id="who"></p></div>
-  <button class="icon" id="gear" aria-label="Settings">⚙</button>
+  <button class="icon" data-a="menu" aria-label="Menu">☰</button>
 </header>
 <div id="status"></div>
 <ul id="list"></ul>
-
-<div class="scrim" id="logScrim"><div class="sheet">
-  <h2 id="lName"></h2>
-  <p class="hint" id="lHint"></p>
-  <div class="stepper">
-    <button id="minus" aria-label="Lower weight">−</button>
-    <input id="lWeight" type="number" inputmode="decimal" step="any">
-    <button id="plus" aria-label="Raise weight">+</button>
-  </div>
-  <div class="seg">
-    <button id="segUp" aria-pressed="true">Increase next time</button>
-    <button id="segKeep" aria-pressed="false">Keep the same</button>
-  </div>
-  <p class="next" id="lNext"></p>
-  <button class="main" id="save">Save workout</button>
-  <button class="link" id="lCancel">Cancel</button>
-</div></div>
-
-<div class="scrim" id="setScrim"><div class="sheet">
-  <h2>Settings</h2>
-  <p class="hint">Each person uses their own Google Sheet and script link. Settings stay on this phone.</p>
-  <label for="sName">Your name</label>
-  <input class="field" id="sName" placeholder="e.g. Sam">
-  <label for="sUrl">Script web app URL (ends in /exec)</label>
-  <input class="field" id="sUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec">
-  <label for="sKey">Key</label>
-  <input class="field" id="sKey" placeholder="gym">
-  <p class="next"></p>
-  <button class="main" id="sSave">Save and load</button>
-  <button class="link" id="sCancel">Close</button>
-</div></div>
-
+<div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+<input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
 <div class="toast" id="toast"></div>
 
 <script>
 const $ = s => document.querySelector(s);
 const store = {
   get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } },
-  set(k,v){ try { localStorage.setItem(k,v); } catch(e){} }
+  set(k,v){ try { localStorage.setItem(k,v); } catch(e){ toast('Could not save on this device'); } }
 };
-let ex = [], cur = null, inc = true;
+const DEFAULTS = [
+ ['squat','Barbell Squat','kg/side',17.5,1.25],['rdl','Barbell RDL','kg/side',20,1.25],
+ ['bulgarian','Bulgarian Split Squat','kg/hand',12,2],['cable_row','Cable Row','kg',33,2],
+ ['shoulder','Dumbbell Shoulder Press','kg/hand',10,2],['crunch','Cable Crunch','kg',20,2],
+ ['hip_thrust','Single-leg Hip Thrust','kg/side',12.5,1.25],['calf','Standing Calf Raise','kg',30,2.5],
+ ['leg_curl','Seated Leg Curl','kg',30,3.75],['leg_extension','Leg extension','kg',30,3.75]
+].map(a => ({id:a[0],name:a[1],unit:a[2],start:a[3],step:a[4],note:''}));
 
-const cfg = () => ({ url: store.get('gym_url'), key: store.get('gym_key') || 'gym', name: store.get('gym_name') });
-const fmt = n => n == null ? '–' : String(Math.round(n * 100) / 100);
-const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const dateStr = d => { if(!d) return ''; const t = new Date(d); return isNaN(t) ? '' : t.toLocaleDateString('en-GB',{day:'numeric',month:'short'}); };
-function setStatus(t, err){ const s=$('#status'); s.textContent=t; s.className=err?'err':''; }
-function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),2200); }
+let D;
+try { D = JSON.parse(store.get('gym_data')); } catch(e){}
+if(!D || !D.exercises) D = {exercises: DEFAULTS, history: []};
+const persist = () => store.set('gym_data', JSON.stringify(D));
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 
-async function load(){
-  const {url,key,name} = cfg();
-  $('#who').textContent = name || '';
-  if(!url){ openSettings(); return; }
-  try { const c = JSON.parse(store.get('gym_cache')||'null'); if(c){ ex=c; render(); } } catch(e){}
-  setStatus('Loading…');
-  try {
-    const r = await fetch(url + (url.includes('?')?'&':'?') + 'key=' + encodeURIComponent(key));
-    const d = await r.json();
-    if(!d.ok) throw new Error(d.error || 'Unknown error');
-    ex = d.exercises; store.set('gym_cache', JSON.stringify(ex));
-    setStatus(''); render();
-  } catch(e){
-    setStatus(ex.length ? 'Offline, showing saved data.' : 'Could not load: ' + e.message + '. Check your settings.', !ex.length);
-  }
+const fmt = n => n == null ? '–' : String(Math.round(n*100)/100);
+const num = s => { const n = parseFloat(String(s).trim().replace(',','.')); return isFinite(n) ? n : null; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dShort = t => new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+const pad = n => String(n).padStart(2,'0');
+const stamp = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+function toast(t){ const e=$('#toast'); e.textContent=t; e.classList.add('on'); setTimeout(()=>e.classList.remove('on'),2400); }
+function panel(h){ $('#sheet').innerHTML = h; $('#scrim').classList.add('on'); }
+const close = () => $('#scrim').classList.remove('on');
+
+function latest(id){
+  let b = null;
+  for(const h of D.history) if(h.id === id && (!b || h.ts >= b.ts)) b = h;
+  return b;
 }
-
 function render(){
-  $('#list').innerHTML = ex.map(e => {
-    const up = e.lastA != null && e.recommendedA != null && e.recommendedA > e.lastA;
-    const sub = e.lastA == null ? 'Not logged yet' : (up ? '<span class="tag">Increase</span>' : '') + 'Last ' + fmt(e.lastA) + (e.lastDate ? ' on ' + dateStr(e.lastDate) : '');
-    return `<li data-id="${esc(e.id)}"><div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div><div class="wt">${fmt(e.recommendedA)}<small>${esc(e.unit)}</small></div></li>`;
-  }).join('') || '';
+  $('#who').textContent = store.get('gym_name');
+  $('#list').innerHTML = D.exercises.map(e => {
+    const l = latest(e.id), rec = l ? l.next : e.start;
+    const up = l && l.next > l.w;
+    const sub = !l ? 'Not logged yet' : (up ? '<span class="tag">Increase</span>' : '') + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
+    return `<li data-a="log" data-id="${esc(e.id)}"><div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div><div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
+  }).join('');
+  const since = D.history.length - (+store.get('gym_exported') || 0);
+  $('#status').textContent = since >= 10 ? since + ' workouts since your last backup. Open the menu to export.' : '';
 }
 
-function updateNext(){
-  const w = parseFloat($('#lWeight').value.replace(',','.'));
-  if(!isFinite(w)){ $('#lNext').textContent=''; return; }
-  const n = w + (inc ? (cur.stepA||0) : 0);
-  $('#lNext').textContent = 'Next time: ' + fmt(n) + ' ' + cur.unit;
-}
-function setInc(v){ inc=v; $('#segUp').setAttribute('aria-pressed',v); $('#segKeep').setAttribute('aria-pressed',!v); updateNext(); }
+/* ---------- logging ---------- */
+let cur = null, inc = true;
+function nextVal(){ const w = num($('#lW').value); return w == null ? null : Math.round((w + (inc ? cur.step : 0))*100)/100; }
+function upd(){ const n = nextVal(); $('#lN').textContent = n == null ? '' : 'Next time: ' + fmt(n) + ' ' + cur.unit; }
+function setInc(v){ inc = v; document.querySelectorAll('[data-a=inc]').forEach(b => b.setAttribute('aria-pressed', (b.dataset.v==='1')===v)); upd(); }
 function openLog(id){
-  cur = ex.find(e => e.id === id); if(!cur) return;
-  $('#lName').textContent = cur.name;
-  $('#lHint').textContent = (cur.instructions ? cur.instructions + ' · ' : '') + 'Step ' + fmt(cur.stepA) + ' ' + cur.unit;
-  $('#lWeight').value = cur.recommendedA ?? '';
-  $('#save').disabled = false; $('#save').textContent = 'Save workout';
+  cur = D.exercises.find(e => e.id === id); if(!cur) return;
+  const l = latest(id), rec = l ? l.next : cur.start;
+  panel(`<h2>${esc(cur.name)}</h2><p class="hint">${cur.note ? esc(cur.note)+' · ' : ''}Step ${fmt(cur.step)} ${esc(cur.unit)}</p>
+  <div class="stepper"><button data-a="nud" data-d="-1" aria-label="Lower weight">−</button><input id="lW" type="text" inputmode="decimal" value="${rec ?? ''}"><button data-a="nud" data-d="1" aria-label="Raise weight">+</button></div>
+  <div class="seg"><button data-a="inc" data-v="1" aria-pressed="true">Increase next time</button><button data-a="inc" data-v="0" aria-pressed="false">Keep the same</button></div>
+  <p class="next" id="lN"></p><button class="main" data-a="save">Save workout</button><button class="link" data-a="close">Cancel</button>`);
   setInc(true);
-  $('#logScrim').classList.add('on');
 }
-function nudge(dir){
-  const w = parseFloat($('#lWeight').value.replace(',','.')) || 0;
-  const s = cur.stepA || 1;
-  $('#lWeight').value = Math.max(0, Math.round((w + dir*s)*100)/100);
-  updateNext();
-}
-async function save(){
-  const {url,key} = cfg();
-  const w = parseFloat($('#lWeight').value.replace(',','.'));
-  if(!isFinite(w)){ $('#lNext').textContent='Enter the weight you used.'; return; }
-  $('#save').disabled = true; $('#save').textContent = 'Saving…';
-  try {
-    const r = await fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ key, action:'log', id:cur.id, weightA:w, increaseNext:inc }) });
-    const d = await r.json();
-    if(!d.ok) throw new Error(d.error || 'Unknown error');
-    $('#logScrim').classList.remove('on');
-    toast('Saved ' + cur.name); load();
-  } catch(e){
-    $('#save').disabled = false; $('#save').textContent = 'Save workout';
-    $('#lNext').textContent = 'Could not save: ' + e.message;
-  }
-}
-function openSettings(){
-  const c = cfg();
-  $('#sName').value = c.name; $('#sUrl').value = c.url; $('#sKey').value = c.key;
-  $('#setScrim').classList.add('on');
+function save(){
+  const w = num($('#lW').value);
+  if(w == null){ $('#lN').textContent = 'Enter the weight you used.'; return; }
+  D.history.push({ts: Date.now(), id: cur.id, name: cur.name, w, inc, next: nextVal()});
+  persist(); close(); render(); toast('Saved ' + cur.name);
 }
 
-$('#list').addEventListener('click', e => { const li = e.target.closest('li'); if(li) openLog(li.dataset.id); });
-$('#minus').onclick = () => nudge(-1);
-$('#plus').onclick = () => nudge(1);
-$('#lWeight').oninput = updateNext;
-$('#segUp').onclick = () => setInc(true);
-$('#segKeep').onclick = () => setInc(false);
-$('#save').onclick = save;
-$('#lCancel').onclick = () => $('#logScrim').classList.remove('on');
-$('#gear').onclick = openSettings;
-$('#sCancel').onclick = () => $('#setScrim').classList.remove('on');
-$('#sSave').onclick = () => {
-  store.set('gym_name', $('#sName').value.trim());
-  store.set('gym_url', $('#sUrl').value.trim());
-  store.set('gym_key', $('#sKey').value.trim() || 'gym');
-  store.set('gym_cache', '');
-  ex = []; render();
-  $('#setScrim').classList.remove('on'); load();
+/* ---------- menu, exercises, history ---------- */
+function menu(){
+  panel(`<h2>Menu</h2><p class="hint">${D.history.length} workouts stored on this device.</p>
+  <button class="alt" data-a="manage">Manage exercises</button>
+  <button class="alt" data-a="hist">Workout history</button>
+  <button class="alt" data-a="expH">Export history (CSV)</button>
+  <button class="alt" data-a="expE">Export exercises (CSV)</button>
+  <button class="alt" data-a="imp">Import CSV</button>
+  <button class="alt" data-a="name">Your name</button>
+  <button class="link" data-a="close">Close</button>`);
+}
+function manage(){
+  panel(`<h2>Exercises</h2><p class="hint">Tap one to edit.</p>` +
+  D.exercises.map(e => `<div class="row" data-a="edit" data-id="${esc(e.id)}"><div class="nm"><b>${esc(e.name)}</b><span>Start ${fmt(e.start)} · step ${fmt(e.step)} ${esc(e.unit)}</span></div>›</div>`).join('') +
+  `<button class="main" style="margin-top:16px" data-a="edit" data-id="">Add exercise</button><button class="link" data-a="menu">Back</button>`);
+}
+function edit(id){
+  const e = D.exercises.find(x => x.id === id) || {name:'',unit:'kg',start:'',step:'',note:''};
+  panel(`<h2>${id ? 'Edit exercise' : 'New exercise'}</h2>
+  <label>Name</label><input class="field" id="eN" value="${esc(e.name)}">
+  <label>Unit (e.g. kg, kg/side)</label><input class="field" id="eU" value="${esc(e.unit)}">
+  <label>Starting weight</label><input class="field" id="eS" inputmode="decimal" value="${e.start ?? ''}">
+  <label>Increase step</label><input class="field" id="eT" inputmode="decimal" value="${e.step ?? ''}">
+  <label>Notes (optional)</label><input class="field" id="eI" value="${esc(e.note)}">
+  <p class="next" id="eM"></p><button class="main" data-a="saveEx" data-id="${esc(id)}">Save</button>
+  ${id ? `<button class="alt danger" data-a="delEx" data-id="${esc(id)}">Delete exercise</button>` : ''}
+  <button class="link" data-a="manage">Back</button>`);
+}
+function saveEx(id){
+  const name = $('#eN').value.trim(), start = num($('#eS').value), step = num($('#eT').value);
+  if(!name || start == null || step == null){ $('#eM').textContent = 'Fill in a name, starting weight and step.'; return; }
+  const f = {name, unit: $('#eU').value.trim() || 'kg', start, step, note: $('#eI').value.trim()};
+  const e = D.exercises.find(x => x.id === id);
+  if(e) Object.assign(e, f);
+  else {
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'') || 'exercise', nid = base, i = 2;
+    while(D.exercises.some(x => x.id === nid)) nid = base + '_' + i++;
+    D.exercises.push({id: nid, ...f});
+  }
+  persist(); render(); manage();
+}
+function hist(){
+  const rows = D.history.slice().sort((a,b) => b.ts - a.ts).slice(0,150);
+  panel(`<h2>History</h2><p class="hint">Newest first. Tap × to delete a mistake.</p>` +
+  (rows.map(h => `<div class="row" style="cursor:default"><div class="nm"><b>${esc(h.name)}</b><span>${dShort(h.ts)} · ${h.inc ? 'increase' : 'same'} → ${fmt(h.next)}</span></div><div class="wt" style="font-size:26px">${fmt(h.w)}</div><button class="x" data-a="delH" data-ts="${h.ts}" data-id="${esc(h.id)}" aria-label="Delete entry">×</button></div>`).join('') || '<p class="hint">Nothing logged yet.</p>') +
+  `<button class="link" data-a="menu">Back</button>`);
+}
+
+/* ---------- CSV ---------- */
+function toCSV(rows){ return rows.map(r => r.map(v => { v = String(v ?? ''); return /[",\n;]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v; }).join(',')).join('\r\n'); }
+function dl(name, text){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF'+text], {type:'text/csv'}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function parseCSV(t){
+  t = t.replace(/^\uFEFF/,''); const first = t.split(/\r?\n/)[0];
+  const d = first.split(';').length > first.split(',').length ? ';' : ',';
+  const rows = []; let row = [], f = '', q = false;
+  for(let i=0;i<t.length;i++){
+    const c = t[i];
+    if(q){ if(c==='"'){ if(t[i+1]==='"'){ f+='"'; i++; } else q=false; } else f+=c; }
+    else if(c==='"') q = true;
+    else if(c===d){ row.push(f); f=''; }
+    else if(c==='\n'||c==='\r'){ if(c==='\r'&&t[i+1]==='\n') i++; row.push(f); rows.push(row); row=[]; f=''; }
+    else f+=c;
+  }
+  if(f||row.length){ row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+function parseDate(s){
+  s = String(s).trim();
+  const m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
+  const t = m ? new Date(+m[3], +m[2]-1, +m[1], +m[4], +m[5], +(m[6]||0)) : new Date(s.replace(' ','T'));
+  return isNaN(t) ? null : t.getTime();
+}
+function importCSV(text){
+  const rows = parseCSV(text); if(rows.length < 2){ toast('That file looks empty'); return; }
+  const head = rows[0].map(h => h.trim().toLowerCase()), col = n => head.indexOf(n);
+  const body = rows.slice(1);
+  if(col('actuala') > -1){
+    const seen = new Set(D.history.map(h => h.ts + '|' + h.id)); let n = 0;
+    for(const r of body){
+      const ts = parseDate(r[col('timestamp')]), id = (r[col('exerciseid')]||'').trim(), w = num(r[col('actuala')]);
+      if(ts == null || !id || w == null || seen.has(ts+'|'+id)) continue;
+      const inc = /^(true|waar|1)$/i.test((r[col('increasenext')]||'').trim());
+      const ex = D.exercises.find(e => e.id === id);
+      D.history.push({ts, id, name: (r[col('exercise')]||'').trim() || (ex ? ex.name : id), w, inc, next: num(r[col('nexta')]) ?? w});
+      n++;
+    }
+    persist(); render(); toast('Imported ' + n + ' workouts');
+  } else if(col('starta') > -1){
+    let n = 0;
+    for(const r of body){
+      const id = (r[col('exerciseid')]||'').trim(), name = (r[col('exercise')]||'').trim();
+      if(!id || !name) continue;
+      const f = {id, name, unit: (r[col('unit')]||'kg').trim(), start: num(r[col('starta')]) ?? 0, step: num(r[col('stepa')]) ?? 0, note: (r[col('instructions')]||'').trim()};
+      const e = D.exercises.find(x => x.id === id);
+      if(e) Object.assign(e, f); else D.exercises.push(f);
+      n++;
+    }
+    persist(); render(); toast('Imported ' + n + ' exercises');
+  } else toast('Could not recognise this CSV');
+}
+$('#file').onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader(); r.onload = () => { importCSV(String(r.result)); e.target.value = ''; close(); };
+  r.readAsText(f);
 };
-load();
+
+/* ---------- events ---------- */
+const A = {
+  menu, close, manage, hist,
+  log: d => openLog(d.id),
+  nud: d => { const w = num($('#lW').value) || 0; $('#lW').value = Math.max(0, Math.round((w + (+d.d)*cur.step)*100)/100); upd(); },
+  inc: d => setInc(d.v === '1'),
+  save,
+  edit: d => edit(d.id),
+  saveEx: d => saveEx(d.id),
+  delEx: d => { if(confirm('Delete this exercise? Past workouts stay in your history.')){ D.exercises = D.exercises.filter(e => e.id !== d.id); persist(); render(); manage(); } },
+  delH: d => { D.history = D.history.filter(h => !(h.ts === +d.ts && h.id === d.id)); persist(); render(); hist(); },
+  expH: () => { dl('gym-history.csv', toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA']].concat(
+      D.history.slice().sort((a,b) => a.ts - b.ts).map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next])))); store.set('gym_exported', D.history.length); render(); },
+  expE: () => dl('gym-exercises.csv', toCSV([['ExerciseID','Exercise','Unit','StartA','StepA','Instructions']].concat(
+      D.exercises.map(e => [e.id, e.name, e.unit, e.start, e.step, e.note])))),
+  imp: () => $('#file').click(),
+  name: () => { const n = prompt('Your name', store.get('gym_name')); if(n !== null){ store.set('gym_name', n.trim()); render(); } }
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]');
+  if(el && A[el.dataset.a]) A[el.dataset.a](el.dataset);
+  else if(e.target.id === 'scrim') close();
+});
+document.addEventListener('input', e => { if(e.target.id === 'lW') upd(); });
+render();
 </script>
 </body>
 </html>
