@@ -29,6 +29,15 @@ li:active,.row:active{filter:brightness(.96)}
 .nm b{display:block;font-weight:600}
 .nm span{color:var(--mute);font-size:13px}
 .tag{display:inline-block;background:var(--plate);color:var(--plate-ink);font-weight:600;font-size:12px;border-radius:6px;padding:1px 7px;margin-right:6px}
+li.done{background:color-mix(in srgb, #4b9b70 13%, var(--panel));}
+li.done .nm b,li.done .wt{color:color-mix(in srgb, #347b55 78%, var(--mute));}
+li.done .nm span{color:var(--mute);opacity:.78}
+.check{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;flex:0 0 25px;border-radius:50%;background:#d9eee1;color:#28734a;font-size:15px;font-weight:800;margin-right:2px}
+@media (prefers-color-scheme:dark){
+  li.done{background:color-mix(in srgb, #4b9b70 19%, var(--panel));}
+  li.done .nm b,li.done .wt{color:#a7d8b8}
+  .check{background:#244b36;color:#a7e0b8}
+}
 .wt{font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;text-align:right;white-space:nowrap}
 .wt small{display:block;font:500 12px system-ui,sans-serif;color:var(--mute)}
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:5}
@@ -77,12 +86,18 @@ const DEFAULTS = [
  ['bulgarian','Bulgarian Split Squat','kg/hand',12,2],['cable_row','Cable Row','kg',33,2],
  ['shoulder','Dumbbell Shoulder Press','kg/hand',10,2],['crunch','Cable Crunch','kg',20,2],
  ['hip_thrust','Hip Thrust','kg/side',12.5,1.25],['calf','Standing Calf Raise','kg',30,2.5],
- ['leg_curl','Seated Leg Curl','kg',30,3.75],['leg_extension','Leg extension','kg',30,3.75]
+ ['leg_curl','Seated Leg Curl','kg',30,3.75],['leg_extension','Leg Extension','kg',30,3.75]
 ].map(a => ({id:a[0],name:a[1],unit:a[2],start:a[3],step:a[4],note:''}));
 
 let D;
 try { D = JSON.parse(store.get('gym_data')); } catch(e){}
 if(!D || !D.exercises) D = {exercises: DEFAULTS, history: []};
+if(!Array.isArray(D.history)) D.history = [];
+// Existing installations get an All Workouts program without losing saved data.
+if(!Array.isArray(D.programs)) D.programs = [{id:'all_workouts', name:'All Workouts', all:true, exerciseIds:[]}];
+if(!D.programs.some(p => p.id === 'all_workouts')) {
+  D.programs.unshift({id:'all_workouts', name:'All Workouts', all:true, exerciseIds:[]});
+}
 const persist = () => store.set('gym_data', JSON.stringify(D));
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 
@@ -101,16 +116,50 @@ function latest(id){
   for(const h of D.history) if(h.id === id && (!b || h.ts >= b.ts)) b = h;
   return b;
 }
+let activeProgramId = null;
+
 function render(){
   $('#who').textContent = store.get('gym_name');
-  $('#list').innerHTML = D.exercises.map(e => {
-    const l = latest(e.id), rec = l ? l.next : e.start;
-    const up = l && l.next > l.w;
-    const sub = !l ? 'Not logged yet' : (up ? '<span class="tag">Increase</span>' : '') + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
-    return `<li data-a="log" data-id="${esc(e.id)}"><div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div><div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
-  }).join('');
   const since = D.history.length - (+store.get('gym_exported') || 0);
   $('#status').textContent = since >= 10 ? since + ' workouts since your last backup. Open the menu to export.' : '';
+
+  if(activeProgramId) {
+    const p = D.programs.find(x => x.id === activeProgramId);
+    if(p) return renderProgram(p);
+    activeProgramId = null;
+  }
+  renderProgramsHome();
+}
+
+function renderProgramsHome(){
+  $('#list').innerHTML = D.programs.map(p => {
+    const count = p.all ? D.exercises.length : D.exercises.filter(e => (p.exerciseIds || []).includes(e.id)).length;
+    const description = p.all ? 'Every exercise in your library' : `${count} selected exercise${count === 1 ? '' : 's'}`;
+    return `<li data-a="program" data-id="${esc(p.id)}"><div class="nm"><b>${esc(p.name)}</b><span>${description}</span></div><div class="wt">›</div></li>`;
+  }).join('');
+}
+
+function renderProgram(p){
+  const exercises = p.all
+    ? D.exercises
+    : D.exercises.filter(e => (p.exerciseIds || []).includes(e.id));
+  $('#list').innerHTML =
+    `<li data-a="home"><div class="nm"><b>← All programs</b><span>Choose another workout</span></div></li>` +
+    exercises.map(e => {
+      const l = latest(e.id), rec = l ? l.next : e.start;
+      const up = l && l.next > l.w;
+      const today = new Date();
+      const doneToday = D.history.some(h => {
+        if(h.id !== e.id) return false;
+        const logged = new Date(h.ts);
+        return logged.getFullYear() === today.getFullYear() &&
+          logged.getMonth() === today.getMonth() &&
+          logged.getDate() === today.getDate();
+      });
+      const sub = !l ? 'Not logged yet' : (up ? '<span class="tag">Increase</span>' : '') + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
+      return `<li class="${doneToday ? 'done' : ''}" data-a="log" data-id="${esc(e.id)}">${doneToday ? '<span class="check" aria-label="Completed today">✓</span>' : ''}<div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div><div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
+    }).join('') +
+    (exercises.length ? '' : '<li><div class="nm"><b>No exercises in this program yet</b><span>Use Manage programs to add some.</span></div></li>');
 }
 
 /* ---------- logging ---------- */
@@ -137,6 +186,8 @@ function save(){
 /* ---------- menu, exercises, history ---------- */
 function menu(){
   panel(`<h2>Menu</h2><p class="hint">${D.history.length} workouts stored on this device.</p>
+  <button class="alt" data-a="home">All programs</button>
+  <button class="alt" data-a="managePrograms">Manage programs</button>
   <button class="alt" data-a="manage">Manage exercises</button>
   <button class="alt" data-a="hist">Workout history</button>
   <button class="alt" data-a="expH">Export history (CSV)</button>
@@ -150,6 +201,53 @@ function manage(){
   D.exercises.map(e => `<div class="row" data-a="edit" data-id="${esc(e.id)}"><div class="nm"><b>${esc(e.name)}</b><span>Start ${fmt(e.start)} · step ${fmt(e.step)} ${esc(e.unit)}</span></div>›</div>`).join('') +
   `<button class="main" style="margin-top:16px" data-a="edit" data-id="">Add exercise</button><button class="link" data-a="menu">Back</button>`);
 }
+
+
+function managePrograms(){
+  panel(`<h2>Programs</h2><p class="hint">Create workout groups and choose which exercises belong to each one.</p>` +
+    D.programs.map(p => {
+      const count = p.all ? D.exercises.length : D.exercises.filter(e => (p.exerciseIds || []).includes(e.id)).length;
+      return `<div class="row" style="cursor:${p.all ? 'default' : 'pointer'}" ${p.all ? '' : `data-a="editProgram" data-id="${esc(p.id)}"`}>
+        <div class="nm"><b>${esc(p.name)}</b><span>${p.all ? 'Automatically includes every exercise' : count + ' selected exercises'}</span></div>
+        ${p.all ? '<span class="tag">Default</span>' : '›'}
+      </div>`;
+    }).join('') +
+    `<button class="main" style="margin-top:16px" data-a="editProgram" data-id="">Create program</button>
+    <button class="link" data-a="menu">Back</button>`);
+}
+
+function editProgram(id){
+  const p = D.programs.find(x => x.id === id);
+  const selected = new Set(p ? (p.exerciseIds || []) : []);
+  panel(`<h2>${id ? 'Edit program' : 'New program'}</h2>
+    <label>Program name</label><input class="field" id="pN" value="${esc(p ? p.name : '')}" placeholder="e.g. Full Body">
+    <p class="hint" style="margin-top:14px">Choose the exercises to show in this program. You can change this anytime.</p>
+    <div id="programChoices">${D.exercises.map(e => `<label style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);color:var(--ink)">
+      <input type="checkbox" name="programExercise" value="${esc(e.id)}" ${selected.has(e.id) ? 'checked' : ''}>
+      <span>${esc(e.name)}</span>
+    </label>`).join('')}</div>
+    <p class="next" id="pM"></p>
+    <button class="main" data-a="saveProgram" data-id="${esc(id)}">Save program</button>
+    ${id ? `<button class="alt danger" data-a="delProgram" data-id="${esc(id)}">Delete program</button>` : ''}
+    <button class="link" data-a="managePrograms">Back</button>`);
+}
+
+function saveProgram(id){
+  const name = $('#pN').value.trim();
+  const exerciseIds = Array.from(document.querySelectorAll('input[name="programExercise"]:checked')).map(x => x.value);
+  if(!name){ $('#pM').textContent = 'Please enter a program name.'; return; }
+  if(!exerciseIds.length){ $('#pM').textContent = 'Choose at least one exercise.'; return; }
+  const p = D.programs.find(x => x.id === id);
+  if(p) { p.name = name; p.exerciseIds = exerciseIds; }
+  else {
+    let base = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'') || 'program', nid = base, i = 2;
+    while(D.programs.some(x => x.id === nid)) nid = base + '_' + i++;
+    D.programs.push({id:nid, name, all:false, exerciseIds});
+  }
+  persist(); render(); managePrograms();
+}
+
+
 function edit(id){
   const e = D.exercises.find(x => x.id === id) || {name:'',unit:'kg',start:'',step:'',note:''};
   panel(`<h2>${id ? 'Edit exercise' : 'New exercise'}</h2>
@@ -247,13 +345,19 @@ $('#file').onchange = e => {
 /* ---------- events ---------- */
 const A = {
   menu, close, manage, hist,
+  home: () => { activeProgramId = null; close(); render(); },
+  program: d => { activeProgramId = d.id; close(); render(); },
+  managePrograms,
+  editProgram: d => editProgram(d.id),
+  saveProgram: d => saveProgram(d.id),
+  delProgram: d => { if(confirm('Delete this program? Your exercises and workout history will stay untouched.')) { D.programs = D.programs.filter(p => p.id !== d.id); persist(); managePrograms(); } },
   log: d => openLog(d.id),
   nud: d => { const w = num($('#lW').value) || 0; $('#lW').value = Math.max(0, Math.round((w + (+d.d)*cur.step)*100)/100); upd(); },
   inc: d => setInc(d.v === '1'),
   save,
   edit: d => edit(d.id),
   saveEx: d => saveEx(d.id),
-  delEx: d => { if(confirm('Delete this exercise? Past workouts stay in your history.')){ D.exercises = D.exercises.filter(e => e.id !== d.id); persist(); render(); manage(); } },
+  delEx: d => { if(confirm('Delete this exercise? Past workouts stay in your history.')){ D.exercises = D.exercises.filter(e => e.id !== d.id); D.programs.forEach(p => { if(!p.all) p.exerciseIds = (p.exerciseIds || []).filter(id => id !== d.id); }); persist(); render(); manage(); } },
   delH: d => { D.history = D.history.filter(h => !(h.ts === +d.ts && h.id === d.id)); persist(); render(); hist(); },
   expH: () => { dl('gym-history.csv', toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA']].concat(
       D.history.slice().sort((a,b) => a.ts - b.ts).map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next])))); store.set('gym_exported', D.history.length); render(); },
