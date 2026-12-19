@@ -13,8 +13,8 @@
 
 <style>
 /* ===== Colours =====
-   All colours are variables so light and dark mode only need to change them here.
-   --plate = the amber accent, --ok = the green used for "done today". */
+   All colours are variables, so light and dark mode only change them here.
+   --plate = amber accent, --ok = green used for "done today". */
 :root{
   --bg:#eef1f4; --panel:#fff; --ink:#161b21; --mute:#6b7683; --line:#d9dee4;
   --plate:#e39b00; --plate-ink:#161b21;
@@ -35,16 +35,22 @@
 }
 
 /* ===== Base layout ===== */
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);max-width:560px;margin:0 auto;min-height:100vh}
-header{display:flex;align-items:center;justify-content:space-between;padding:20px 20px 8px}
+html.lock,html.lock body{overflow:hidden}              /* page can't scroll behind an open sheet */
+body{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+
+/* The header sticks to the top so the menu button is always in reach */
+header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 20px 10px;transition:padding .2s}
+html.timing header{padding-top:calc(66px + env(safe-area-inset-top))}   /* make room for the rest timer pill */
 h1{margin:0;font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.01em}
 .sub{color:var(--mute);font-size:14px;margin:2px 0 0}
-button{font:inherit;color:inherit;cursor:pointer}
-#status{padding:0 20px 8px;color:var(--mute);font-size:14px;min-height:22px}
+#status{padding:0 20px 10px;color:var(--mute);font-size:14px}
+#status:empty{display:none}
+#status[data-a]{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
-/* ===== Exercise / program list ===== */
+/* ===== Lists (main screen and sheets) ===== */
 ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
 li,.row{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--panel)}
 li:active,.row:active{filter:brightness(.96)}
@@ -54,20 +60,27 @@ li:active,.row:active{filter:brightness(.96)}
 .wt{font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;text-align:right;white-space:nowrap}
 .wt small{display:block;font:500 12px system-ui,sans-serif;color:var(--mute)}
 .tag{display:inline-block;background:var(--plate);color:var(--plate-ink);font-weight:600;font-size:12px;border-radius:6px;padding:1px 7px;margin-right:6px}
+.ico{font-size:22px;width:30px;text-align:center}
 
 /* Exercise already logged today: green tint and a check mark */
 li.done{background:color-mix(in srgb,var(--ok) 14%,var(--panel))}
 li.done .nm b,li.done .wt{color:var(--ok-ink)}
 .check{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;flex:0 0 25px;border-radius:50%;background:color-mix(in srgb,var(--ok) 25%,var(--panel));color:var(--ok-ink);font-size:15px;font-weight:800}
 
-/* ===== Bottom sheet (all pop-up screens) ===== */
-.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:5}
+/* ===== Bottom sheet =====
+   Structure: .sheet > .bar (back + close, never scrolls) + .body (scrolls) */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-end;justify-content:center;z-index:5;overscroll-behavior:contain}
 .scrim.on{display:flex}
-.sheet{background:var(--panel);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
-.sheet h2{margin:0 0 2px;font:700 28px/1.1 "Barlow Condensed",system-ui,sans-serif}
-.sheet .row{margin:0 -20px;padding:14px 20px}
+.sheet{background:var(--panel);width:100%;max-width:560px;border-radius:18px 18px 0 0;display:flex;flex-direction:column;max-height:92vh;max-height:92dvh}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 0;flex:0 0 auto}
+.back{background:none;border:0;color:var(--mute);padding:10px 12px;font-size:16px}
+.bar .x{font-size:22px;width:44px;height:44px;padding:0}
+.body{padding:0 20px calc(24px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;flex:1 1 auto;min-height:0}
+.body h2{margin:0 0 2px;font:700 28px/1.1 "Barlow Condensed",system-ui,sans-serif}
+.body .row{margin:0 -20px;padding:14px 20px}
 .hint{color:var(--mute);font-size:14px;margin:0 0 16px}
 .next{color:var(--mute);font-size:14px;margin:0 0 16px;min-height:20px}
+.sec{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin:26px 0 8px}
 
 /* ===== Forms and buttons ===== */
 .icon{background:none;border:1px solid var(--line);border-radius:10px;width:42px;height:42px;font-size:20px}
@@ -92,6 +105,34 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .box{width:26px;height:26px;flex:0 0 26px;border:2px solid var(--line);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:transparent}
 .box.on{background:var(--ok);border-color:var(--ok);color:#fff}
 
+/* ===== Stats screen ===== */
+.hero{background:linear-gradient(135deg,var(--plate),color-mix(in srgb,var(--plate) 55%,#fff));color:var(--plate-ink);border-radius:20px;padding:20px 22px;margin:14px 0 12px}
+.hero small{display:block;font-weight:600;letter-spacing:.06em;text-transform:uppercase;font-size:12px;opacity:.75}
+.hero b{display:block;font:700 76px/1 "Barlow Condensed",system-ui,sans-serif}
+.hero span{font-weight:600}
+.hero em{display:block;font-style:normal;font-size:13px;opacity:.75;margin-top:4px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile{background:var(--bg);border-radius:14px;padding:12px 10px;text-align:center}
+.tile b{display:block;font:700 28px/1.1 "Barlow Condensed",system-ui,sans-serif}
+.tile span{font-size:12px;color:var(--mute)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.cal i{font-style:normal;font-size:13px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;color:var(--mute)}
+.cal i.dow{aspect-ratio:auto;font-size:11px;text-transform:uppercase;opacity:.7}
+.cal i.on{background:var(--plate);color:var(--plate-ink);font-weight:700}
+.cal i.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.chart{width:100%;height:auto;display:block}
+.chart rect{fill:var(--line)}
+.chart rect.cur{fill:var(--plate)}
+.chart text{fill:var(--mute);font:600 11px system-ui,sans-serif;text-anchor:middle}
+.chart text.val{fill:var(--ink);font-size:13px}
+.card{background:var(--bg);border-radius:16px;padding:14px 16px;margin-bottom:10px}
+.card .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card .top .tag{margin:0}
+.card p{margin:2px 0 6px;font-size:13px;color:var(--mute)}
+.spark{width:100%;height:auto;display:block}
+.spark polyline{fill:none;stroke:var(--plate);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.spark circle{fill:var(--plate)}
+
 /* ===== Floating bits: toast, rest timer, confetti ===== */
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:12px;z-index:9;display:none;text-align:center}
 .toast.on{display:block}
@@ -113,22 +154,23 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 <div id="status"></div>
 <ul id="list"></ul>
 
-<!-- The one pop-up sheet: every screen below the list is drawn into #sheet by panel() -->
-<div class="scrim" id="scrim"><div class="sheet" id="sheet"></div></div>
+<!-- The one pop-up sheet. panel() fills #bar (back + close buttons) and #sheet (content) -->
+<div class="scrim" id="scrim"><div class="sheet"><div class="bar" id="bar"></div><div class="body" id="sheet"></div></div></div>
 
 <div id="timer"><span id="tName"></span><b id="tTime"></b><button class="x" data-a="stopRest" aria-label="Stop timer">✕</button></div>
 <canvas id="confetti"></canvas>
-<input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
+<input type="file" id="file" accept=".json,.csv,application/json,text/csv,text/plain" hidden>
 <div class="toast" id="toast"></div>
 
 <script>
 /* =====================================================================
    1. DATA
    Everything is stored in the browser (localStorage) under one key.
-   Shape of the data object D:
-     D.exercises = [{id, name, unit, start, step, note, rest}]   rest = seconds
-     D.history   = [{ts, id, name, w, inc, next}]                one entry per logged exercise
-     D.programs  = [{id, name, all, exerciseIds}]                exerciseIds order = display order
+   Shape of the data object D (this is also exactly what the backup file contains):
+     D.settings  = {name, defaultRest}                            defaultRest in seconds
+     D.exercises = [{id, name, unit, start, step, note, rest}]    rest: null = use default, 0 = no timer
+     D.programs  = [{id, name, all, exerciseIds}]                 exerciseIds order = display order
+     D.history   = [{ts, id, name, w, inc, next}]                 one entry per logged exercise
    ===================================================================== */
 
 // Shortcut for document.querySelector
@@ -152,27 +194,34 @@ const DEFAULTS = [
   ['calf',            'Standing Calf Raise',      'kg',       30,   2.5,  ''],
   ['leg_curl',        'Seated Leg Curl',          'kg',       30,   3.75, ''],
   ['leg_extension',   'Leg Extension',            'kg',       30,   3.75, ''],
-  ['chest_press',     'Chest Press',              'kg/side',  22,   2,    ''],
-  ['barbell_row',     'Barbell Row',              'kg/side',  26,   2,    ''],
-  ['latpull_down',    'Lat Pulldown',             'lbs',      50.5, 1.75, ''],
-  ['bicep_curl',      'Bicep Curl',               'kg',       14,   2,    ''],
-  ['tricep_pushdown', 'Tricep Pushdown',          'lbs',      26,   3.5,  '']
-].map(a => ({id:a[0], name:a[1], unit:a[2], start:a[3], step:a[4], note:a[5], rest:0}));
+  ['chest_press',     'Chest press',              'kg/side',  22,   2,    ''],
+  ['barbell_row',     'Barbell row',              'kg/side',  26,   2,    ''],
+  ['latpull_down',    'latpull down',             'lbs',      50.5, 1.75, ''],
+  ['bicep_curl',      'Bicep curl',               'kg',       14,   2,    ''],
+  ['tricep_pushdown', 'Tricep pushdown',          'Lbs',      26,   3.5,  '']
+].map(a => ({id:a[0], name:a[1], unit:a[2], start:a[3], step:a[4], note:a[5], rest:null}));
 
 // The built-in program that always lists every exercise
 const ALL_PROGRAM = {id:'all_workouts', name:'All Workouts', all:true, exerciseIds:[]};
 
-// Load saved data, or start fresh. Older saves are patched so new features never crash.
-function loadData(){
-  let d = null;
-  try { d = JSON.parse(store.get('gym_data')); } catch(e){}
-  if(!d || !Array.isArray(d.exercises)) d = {exercises: DEFAULTS, history: []};
-  if(!Array.isArray(d.history)) d.history = [];
-  if(!Array.isArray(d.programs)) d.programs = [];
+// Takes saved (or imported) data and fills in anything missing, so older saves never crash the app.
+function normalize(d){
+  d = (d && typeof d === 'object') ? d : {};
+  if(!Array.isArray(d.exercises)) d.exercises = DEFAULTS.map(e => ({...e}));
+  if(!Array.isArray(d.history))   d.history = [];
+  if(!Array.isArray(d.programs))  d.programs = [];
+  d.settings = {name:'', defaultRest:120, ...d.settings};
+  if(!d.settings.name) d.settings.name = store.get('gym_name');      // name from older versions
+  if(!d.v || d.v < 2) d.exercises.forEach(e => { if(!e.rest) e.rest = null; });   // old "0" meant "not set"
+  d.exercises.forEach(e => { if(e.rest === undefined) e.rest = null; });
+  d.v = 2;
   if(!d.programs.some(p => p.id === ALL_PROGRAM.id)) d.programs.unshift({...ALL_PROGRAM});
+  d.programs.forEach(p => { if(!Array.isArray(p.exerciseIds)) p.exerciseIds = []; });
   return d;
 }
-let D = loadData();
+
+let D;
+try { D = normalize(JSON.parse(store.get('gym_data'))); } catch(e){ D = normalize(null); }
 const persist = () => store.set('gym_data', JSON.stringify(D));
 
 // Ask the browser not to wipe our data when storage is low (best effort)
@@ -218,10 +267,6 @@ function move(arr, i, dir){
 // Short message at the bottom of the screen
 function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2400); }
 
-// Show HTML in the pop-up sheet / hide it
-function panel(html){ $('#sheet').innerHTML = html; $('#scrim').classList.add('on'); }
-const close = () => $('#scrim').classList.remove('on');
-
 // Most recent history entry for an exercise (or null)
 function latest(id){
   let best = null;
@@ -229,7 +274,7 @@ function latest(id){
   return best;
 }
 
-// Was this exercise logged today? (this drives the green rows and the confetti)
+// Was this exercise logged today? (drives the green rows and the confetti)
 const loggedToday = id => D.history.some(h => h.id === id && new Date(h.ts).toDateString() === new Date().toDateString());
 
 // The exercises of a program, in the program's own order
@@ -243,18 +288,61 @@ const completedPrograms = () => D.programs.filter(p => {
   return list.length > 0 && list.every(e => loggedToday(e.id));
 });
 
+// Rest time in seconds for an exercise: its own value, or the default from Settings
+const restFor = e => e.rest == null ? D.settings.defaultRest : e.rest;
+
+// File names for downloads: gym_tracker_<name>  (letters, numbers, _ and - only)
+function fileBase(){
+  const n = (D.settings.name || '').trim().replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '');
+  return 'gym_tracker' + (n ? '_' + n : '');
+}
+
 
 /* =====================================================================
-   3. MAIN SCREEN (programs list and the exercises inside a program)
+   3. THE POP-UP SHEET
+   panel(html, back) shows content. `back` is the name of an action (see section 10)
+   that the "‹ Back" button runs. A ✕ button is always shown.
+   Closing works with: ✕, tapping the dark area, and the Android back button.
+   ===================================================================== */
+let sheetOpen = false;
+
+function showSheet(on){
+  sheetOpen = on;
+  $('#scrim').classList.toggle('on', on);
+  document.documentElement.classList.toggle('lock', on);   // stops the page scrolling behind the sheet
+}
+function panel(html, back){
+  $('#bar').innerHTML = (back ? `<button class="back" data-a="${back}">‹ Back</button>` : '<span></span>') +
+                        '<button class="x" data-a="close" aria-label="Close">✕</button>';
+  const body = $('#sheet');
+  body.innerHTML = html;
+  body.scrollTop = 0;
+  if(!sheetOpen){
+    try { history.pushState({sheet:1}, ''); } catch(e){}   // so the Android back button closes the sheet
+    showSheet(true);
+  }
+}
+function close(){
+  if(!sheetOpen) return;
+  showSheet(false);
+  if(history.state && history.state.sheet){ try { history.back(); } catch(e){} }
+}
+window.addEventListener('popstate', e => { if(sheetOpen && !(e.state && e.state.sheet)) showSheet(false); });
+
+
+/* =====================================================================
+   4. MAIN SCREEN (programs list and the exercises inside a program)
    ===================================================================== */
 let activeProgramId = null;   // null = show the list of programs
 
 function render(){
-  $('#who').textContent = store.get('gym_name');
+  $('#who').textContent = D.settings.name || '';
 
-  // Gentle reminder to back up after 10 new workouts
+  // Gentle reminder to back up after 10 new workouts (tap it to open Settings)
   const since = D.history.length - (+store.get('gym_exported') || 0);
-  $('#status').textContent = since >= 10 ? since + ' workouts since your last backup. Open the menu to export.' : '';
+  const st = $('#status');
+  st.textContent = since >= 10 ? since + ' workouts since your last backup. Tap to back up.' : '';
+  if(since >= 10) st.dataset.a = 'settings'; else delete st.dataset.a;
 
   const p = activeProgramId && D.programs.find(x => x.id === activeProgramId);
   if(p) renderProgram(p); else { activeProgramId = null; renderPrograms(); }
@@ -282,12 +370,12 @@ function renderProgram(p){
   });
   $('#list').innerHTML =
     `<li data-a="home"><div class="nm"><b>← All programs</b><span>${esc(p.name)}</span></div></li>` +
-    (rows.join('') || '<li><div class="nm"><b>No exercises in this program yet</b><span>Use Manage programs to add some.</span></div></li>');
+    (rows.join('') || '<li><div class="nm"><b>No exercises in this program yet</b><span>Use Menu → Programs to add some.</span></div></li>');
 }
 
 
 /* =====================================================================
-   4. LOGGING A WORKOUT
+   5. LOGGING A WORKOUT
    `cur` = the exercise being logged, `inc` = "increase next time" switch
    ===================================================================== */
 let cur = null, inc = true;
@@ -312,8 +400,8 @@ function setInc(v){
 function openLog(id){
   cur = D.exercises.find(e => e.id === id);
   if(!cur) return;
-  const l = latest(id), rec = l ? l.next : cur.start;
-  const hint = [cur.note, 'Step ' + fmt(cur.step) + ' ' + cur.unit, cur.rest ? 'Rest ' + mmss(cur.rest) : ''].filter(Boolean).join(' · ');
+  const l = latest(id), rec = l ? l.next : cur.start, rest = restFor(cur);
+  const hint = [cur.note, 'Step ' + fmt(cur.step) + ' ' + cur.unit, rest ? 'Rest ' + mmss(rest) : ''].filter(Boolean).join(' · ');
   panel(`<h2>${esc(cur.name)}</h2><p class="hint">${esc(hint)}</p>
     <div class="stepper">
       <button data-a="nud" data-d="-1" aria-label="Lower weight">−</button>
@@ -325,9 +413,8 @@ function openLog(id){
       <button data-a="inc" data-v="0" aria-pressed="false">Keep the same</button>
     </div>
     <p class="next" id="lN"></p>
-    ${cur.rest ? `<button class="alt" style="margin:0 0 10px" data-a="startRest">⏱ Start rest timer · ${mmss(cur.rest)}</button>` : ''}
-    <button class="main" data-a="save">Save workout</button>
-    <button class="link" data-a="close">Cancel</button>`);
+    ${rest ? `<button class="alt" style="margin:0 0 10px" data-a="startRest">⏱ Start rest timer · ${mmss(rest)}</button>` : ''}
+    <button class="main" data-a="save">Save workout</button>`);
   setInc(true);
 }
 
@@ -347,16 +434,15 @@ function save(){
 
 
 /* =====================================================================
-   5. REST TIMER
+   6. REST TIMER (silent)
    A pill at the top of the screen counts down. It stores the END time
    (not "seconds left"), so it stays correct even if the phone pauses the page.
+   When time is up the pill turns amber and says "Go!" (Android phones also vibrate).
    ===================================================================== */
-let timer = null, timerTick = null, audioCtx = null;   // timer = {end, name, over}
+let timer = null, timerTick = null;   // timer = {end, name, over}
 
 function startRest(){
-  // The audio context must be created from a tap, otherwise browsers keep it silent
-  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); } catch(e){}
-  timer = {end: Date.now() + cur.rest * 1000, name: cur.name, over: false};
+  timer = {end: Date.now() + restFor(cur) * 1000, name: cur.name, over: false};
   clearInterval(timerTick);
   timerTick = setInterval(tick, 250);
   tick();
@@ -366,35 +452,26 @@ function stopRest(){
   clearInterval(timerTick);
   timer = null;
   $('#timer').classList.remove('on', 'over');
+  document.documentElement.classList.remove('timing');
 }
 function tick(){
   if(!timer) return;
   const left = Math.ceil((timer.end - Date.now()) / 1000);
   $('#timer').classList.add('on');
+  document.documentElement.classList.add('timing');
   $('#tName').textContent = timer.name;
   if(left > 0){ $('#tTime').textContent = mmss(left); return; }
 
   // Time is up
   $('#tTime').textContent = 'Go!';
   $('#timer').classList.add('over');
-  if(!timer.over){ timer.over = true; beep(); }
-  if(Date.now() > timer.end + 15000) stopRest();   // hide itself 15 seconds later
-}
-// Three short beeps plus a vibration (vibration works on Android only)
-function beep(){
-  try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 200]); } catch(e){}
-  if(!audioCtx) return;
-  for(let i = 0; i < 3; i++){
-    const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t = audioCtx.currentTime + i * 0.3;
-    o.frequency.value = 880; o.connect(g); g.connect(audioCtx.destination);
-    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-    o.start(t); o.stop(t + 0.22);
-  }
+  if(!timer.over){ timer.over = true; try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch(e){} }
+  if(Date.now() > timer.end + 15000) stopRest();   // hides itself 15 seconds later
 }
 
 
 /* =====================================================================
-   6. CONFETTI
+   7. CONFETTI
    Draws coloured rectangles falling on a full-screen canvas for ~3.5 seconds.
    ===================================================================== */
 function confetti(){
@@ -429,55 +506,75 @@ function confetti(){
 
 
 /* =====================================================================
-   7. MENU, EXERCISES, PROGRAMS, HISTORY (all drawn in the pop-up sheet)
+   8. MENU, SETTINGS, EXERCISES, PROGRAMS, HISTORY (all drawn in the sheet)
    ===================================================================== */
 function menu(){
-  panel(`<h2>Menu</h2><p class="hint">${D.history.length} workouts stored on this device.</p>
-    <button class="alt" data-a="home">All programs</button>
-    <button class="alt" data-a="managePrograms">Manage programs</button>
-    <button class="alt" data-a="manage">Manage exercises</button>
-    <button class="alt" data-a="hist">Workout history</button>
-    <button class="alt" data-a="expH">Export history (CSV)</button>
-    <button class="alt" data-a="expE">Export exercises (CSV)</button>
-    <button class="alt" data-a="imp">Import CSV</button>
-    <button class="alt" data-a="name">Your name</button>
-    <button class="link" data-a="close">Close</button>`);
+  const item = (act, icon, title, text) =>
+    `<div class="row" data-a="${act}"><span class="ico">${icon}</span><div class="nm"><b>${title}</b><span>${text}</span></div>›</div>`;
+  panel(`<h2>Menu</h2><p class="hint">${D.history.length} exercises logged on this device.</p>` +
+    item('stats',          '📊', 'Stats',     'Your progress and workouts per month') +
+    item('managePrograms', '📋', 'Programs',  'Group exercises into workouts') +
+    item('manage',         '🏋️', 'Exercises', 'Weights, steps and rest times') +
+    item('hist',           '🕘', 'History',   'Everything you have logged') +
+    item('settings',       '⚙️', 'Settings',  'Name, rest time and backup'));
+}
+
+/* ---- Settings and backup ---- */
+function settings(){
+  panel(`<h2>Settings</h2>
+    <label>Your name (used in the backup file name)</label>
+    <input class="field" id="sN" value="${esc(D.settings.name)}" placeholder="e.g. Sam">
+    <label>Default rest time in seconds (120 = 2 minutes)</label>
+    <input class="field" id="sR" inputmode="numeric" value="${D.settings.defaultRest}">
+    <p class="hint" style="margin-top:6px">Used for every exercise without its own rest time. Enter 0 to turn the timer off.</p>
+    <button class="main" data-a="saveSettings">Save settings</button>
+
+    <p class="sec">Backup</p>
+    <p class="hint">One file with your exercises, programs, settings and all workout history.</p>
+    <button class="alt" data-a="exportAll">Export backup</button>
+    <button class="alt" data-a="imp">Import backup</button>
+    <button class="link" data-a="expCSV">Spreadsheet export (history as CSV)</button>`, 'menu');
+}
+function saveSettings(){
+  D.settings.name = $('#sN').value.trim();
+  D.settings.defaultRest = Math.max(0, Math.round(num($('#sR').value) ?? 120));
+  persist(); render(); toast('Settings saved');
 }
 
 /* ---- Exercises ---- */
 function manage(){
-  panel(`<h2>Exercises</h2><p class="hint">Tap to edit. Arrows change the order in All Workouts.</p>` +
+  panel(`<h2>Exercises</h2><p class="hint">Tap to edit. The arrows change the order in All Workouts.</p>` +
     D.exercises.map((e, i) => `<div class="row" data-a="edit" data-id="${esc(e.id)}">
-      <div class="nm"><b>${esc(e.name)}</b><span>Start ${fmt(e.start)} · step ${fmt(e.step)} ${esc(e.unit)}${e.rest ? ' · rest ' + mmss(e.rest) : ''}</span></div>
+      <div class="nm"><b>${esc(e.name)}</b><span>Start ${fmt(e.start)} · step ${fmt(e.step)} ${esc(e.unit)}${e.rest == null ? '' : ' · rest ' + (e.rest ? mmss(e.rest) : 'off')}</span></div>
       <button class="x" data-a="exMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
       <button class="x" data-a="exMove" data-i="${i}" data-d="1" ${i === D.exercises.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
     </div>`).join('') +
-    `<button class="main" style="margin-top:16px" data-a="edit" data-id="">Add exercise</button>
-     <button class="link" data-a="menu">Back</button>`);
+    `<button class="main" style="margin-top:16px" data-a="edit" data-id="">Add exercise</button>`, 'menu');
 }
 
 function edit(id){
-  const e = D.exercises.find(x => x.id === id) || {name:'', unit:'kg', start:'', step:'', note:'', rest:''};
+  const e = D.exercises.find(x => x.id === id) || {name:'', unit:'kg', start:'', step:'', note:'', rest:null};
   panel(`<h2>${id ? 'Edit exercise' : 'New exercise'}</h2>
     <label>Name</label><input class="field" id="eN" value="${esc(e.name)}">
     <label>Unit (e.g. kg, kg/side)</label><input class="field" id="eU" value="${esc(e.unit)}">
     <label>Starting weight</label><input class="field" id="eS" inputmode="decimal" value="${e.start ?? ''}">
     <label>Increase step</label><input class="field" id="eT" inputmode="decimal" value="${e.step ?? ''}">
-    <label>Rest between sets, in seconds (optional, 120 = 2 minutes)</label><input class="field" id="eR" inputmode="numeric" value="${e.rest || ''}">
+    <label>Rest in seconds (empty = default, 0 = no timer)</label>
+    <input class="field" id="eR" inputmode="numeric" value="${e.rest ?? ''}" placeholder="Default (${mmss(D.settings.defaultRest)})">
     <label>Notes (optional)</label><input class="field" id="eI" value="${esc(e.note)}">
     <p class="next" id="eM"></p>
     <button class="main" data-a="saveEx" data-id="${esc(id)}">Save</button>
-    ${id ? `<button class="alt danger" data-a="delEx" data-id="${esc(id)}">Delete exercise</button>` : ''}
-    <button class="link" data-a="manage">Back</button>`);
+    ${id ? `<button class="alt danger" data-a="delEx" data-id="${esc(id)}">Delete exercise</button>` : ''}`, 'manage');
 }
 
 function saveEx(id){
   const name = $('#eN').value.trim(), start = num($('#eS').value), step = num($('#eT').value);
   if(!name || start == null || step == null){ $('#eM').textContent = 'Fill in a name, starting weight and step.'; return; }
+  const restText = $('#eR').value.trim();
   const fields = {
     name, start, step,
     unit: $('#eU').value.trim() || 'kg',
-    rest: Math.max(0, Math.round(num($('#eR').value) || 0)),
+    rest: restText === '' ? null : Math.max(0, Math.round(num(restText) || 0)),   // null = use the default
     note: $('#eI').value.trim()
   };
   const existing = D.exercises.find(x => x.id === id);
@@ -495,8 +592,7 @@ function managePrograms(){
         <div class="nm"><b>${esc(p.name)}</b><span>${p.all ? 'Automatically includes every exercise' : n + ' exercises'}</span></div>
         ${p.all ? '<span class="tag">Default</span>' : '›'}</div>`;
     }).join('') +
-    `<button class="main" style="margin-top:16px" data-a="editProgram" data-id="">Create program</button>
-     <button class="link" data-a="menu">Back</button>`);
+    `<button class="main" style="margin-top:16px" data-a="editProgram" data-id="">Create program</button>`, 'menu');
 }
 
 // While editing, changes live in `draft` and are only copied to the program on Save.
@@ -525,8 +621,7 @@ function drawProgramEditor(){
     others.map(e => `<div class="row" data-a="pgToggle" data-id="${esc(e.id)}"><span class="box">✓</span><div class="nm"><b>${esc(e.name)}</b></div></div>`).join('') +
     `<p class="next" id="pM" style="margin-top:12px"></p>
      <button class="main" data-a="saveProgram">Save program</button>
-     ${draft.id ? '<button class="alt danger" data-a="delProgram">Delete program</button>' : ''}
-     <button class="link" data-a="managePrograms">Back</button>`);
+     ${draft.id ? '<button class="alt danger" data-a="delProgram">Delete program</button>' : ''}`, 'managePrograms');
   $('#sheet').scrollTop = scroll;
 }
 // Remember what was typed in the name box before the editor is redrawn
@@ -551,17 +646,148 @@ function hist(){
       <div class="nm"><b>${esc(h.name)}</b><span>${dShort(h.ts)} · ${h.inc ? 'increase' : 'same'} → ${fmt(h.next)}</span></div>
       <div class="wt" style="font-size:26px">${fmt(h.w)}</div>
       <button class="x" data-a="delH" data-ts="${h.ts}" data-id="${esc(h.id)}" aria-label="Delete entry">×</button>
-    </div>`).join('') || '<p class="hint">Nothing logged yet.</p>') +
-    `<button class="link" data-a="menu">Back</button>`);
+    </div>`).join('') || '<p class="hint">Nothing logged yet.</p>'), 'menu');
 }
 
 
 /* =====================================================================
-   8. CSV EXPORT / IMPORT
-   History columns match the old Google Sheet:
-     Timestamp, ExerciseID, Exercise, ActualA, IncreaseNext, NextA
-   Exercise columns: ExerciseID, Exercise, Unit, StartA, StepA, Instructions, RestSec
+   9. STATS
+   A "workout" = one calendar day on which you logged at least one exercise.
+   An "increase" = you lifted more than the previous time you logged that exercise.
    ===================================================================== */
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+const workoutDays = () => new Set(D.history.map(h => dayKey(h.ts)));
+const monthCount = (days, y, m) => [...days].filter(k => k.startsWith(y + '-' + pad(m+1) + '-')).length;
+
+// Per-exercise numbers: how many logs, how often the weight went up, and the weight over time
+function exerciseProgress(e){
+  const logs = D.history.filter(h => h.id === e.id).sort((a, b) => a.ts - b.ts);
+  if(!logs.length) return null;
+  let ups = 0;
+  for(let i = 1; i < logs.length; i++) if(logs[i].w > logs[i-1].w) ups++;
+  return {e, logs: logs.length, ups, first: logs[0].w, last: logs[logs.length-1].w, series: logs.slice(-24).map(h => h.w)};
+}
+
+// Calendar grid of one month; days with a workout get a coloured circle
+function calendar(days, y, m){
+  const lead = (new Date(y, m, 1).getDay() + 6) % 7;             // empty cells before day 1 (week starts Monday)
+  const total = new Date(y, m + 1, 0).getDate(), today = new Date().getDate();
+  let cells = 'MTWTFSS'.split('').map(c => `<i class="dow">${c}</i>`).join('') + '<i></i>'.repeat(lead);
+  for(let d = 1; d <= total; d++){
+    const on = days.has(y + '-' + pad(m+1) + '-' + pad(d));
+    cells += `<i class="${on ? 'on' : ''} ${d === today ? 'today' : ''}">${d}</i>`;
+  }
+  return `<div class="cal">${cells}</div>`;
+}
+
+// Bar chart (SVG). items = [{label, n, cur}]
+function barChart(items){
+  const max = Math.max(1, ...items.map(i => i.n)), slot = 300 / items.length;
+  return `<svg class="chart" viewBox="0 0 300 130" role="img" aria-label="Workouts per month">` + items.map((it, i) => {
+    const h = it.n ? Math.max(4, it.n / max * 72) : 0, x = i * slot + slot * 0.2, w = slot * 0.6;
+    return `<rect class="${it.cur ? 'cur' : ''}" x="${x}" y="${102 - h}" width="${w}" height="${h || 2}" rx="6"/>
+      <text class="val" x="${x + w/2}" y="${96 - h}">${it.n}</text><text x="${x + w/2}" y="121">${it.label}</text>`;
+  }).join('') + '</svg>';
+}
+
+// Small line chart (SVG) of the weights over time
+function spark(v){
+  if(v.length < 2) return '';
+  const W = 300, H = 44, pad2 = 5, lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1;
+  const pts = v.map((x, i) => [pad2 + i * (W - 2*pad2) / (v.length - 1), hi === lo ? H/2 : H - pad2 - (x - lo) / span * (H - 2*pad2)]);
+  const end = pts[pts.length - 1];
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}"><polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}"/><circle cx="${end[0]}" cy="${end[1]}" r="4"/></svg>`;
+}
+
+function stats(){
+  if(!D.history.length){
+    panel(`<h2>Stats</h2><p class="hint">Log your first workout and your progress will show up here.</p>`, 'menu');
+    return;
+  }
+  const days = workoutDays(), now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  const thisMonth = monthCount(days, y, m);
+  const prev = new Date(y, m - 1, 1), lastMonth = monthCount(days, prev.getFullYear(), prev.getMonth());
+
+  // Last 6 months for the bar chart
+  const months = [5, 4, 3, 2, 1, 0].map(i => {
+    const d = new Date(y, m - i, 1);
+    return {label: d.toLocaleDateString('en-GB', {month:'short'}), n: monthCount(days, d.getFullYear(), d.getMonth()), cur: i === 0};
+  });
+
+  // Exercises with the most weight increases first
+  const per = D.exercises.map(exerciseProgress).filter(Boolean).sort((a, b) => b.ups - a.ups || b.logs - a.logs);
+  const totalUps = per.reduce((s, p) => s + p.ups, 0);
+  const weeks = Math.max(1, (Date.now() - Math.min(...D.history.map(h => h.ts))) / (7 * 864e5));
+
+  panel(`<h2>Stats</h2>
+    <div class="hero">
+      <small>${now.toLocaleDateString('en-GB', {month:'long', year:'numeric'})}</small>
+      <b>${thisMonth}</b><span>workout${thisMonth === 1 ? '' : 's'} this month</span>
+      <em>Last month: ${lastMonth}</em>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b>${days.size}</b><span>workouts in total</span></div>
+      <div class="tile"><b>${(days.size / weeks).toFixed(1)}</b><span>per week</span></div>
+      <div class="tile"><b>${totalUps}</b><span>weight increases</span></div>
+    </div>
+
+    <p class="sec">This month</p>${calendar(days, y, m)}
+    <p class="sec">Workouts per month</p>${barChart(months)}
+
+    <p class="sec">Weight progress</p>
+    <p class="hint">The ↑ number is how often you lifted more than the time before.</p>` +
+    per.map(p => {
+      const delta = p.last - p.first;
+      return `<div class="card">
+        <div class="top"><b>${esc(p.e.name)}</b>${p.ups ? `<span class="tag">↑ ${p.ups}</span>` : ''}</div>
+        <p>${fmt(p.first)} → ${fmt(p.last)} ${esc(p.e.unit)}${delta ? ` (${delta > 0 ? '+' : ''}${fmt(delta)})` : ''} · logged ${p.logs}×</p>
+        ${spark(p.series)}
+      </div>`;
+    }).join(''), 'menu');
+}
+
+
+/* =====================================================================
+   10. BACKUP, RESTORE AND CSV
+   The backup is one JSON file with everything in D (settings, exercises, programs, history).
+   Older CSV files (history or exercises) can still be imported.
+   ===================================================================== */
+
+// Download text as a file
+function download(name, text, type){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type}));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+function exportAll(){
+  const file = {app:'gym-tracker', exportedAt: new Date().toISOString(), ...D};
+  download(fileBase() + '.json', JSON.stringify(file, null, 1), 'application/json');
+  store.set('gym_exported', D.history.length);
+  render(); toast('Backup saved as ' + fileBase() + '.json');
+}
+
+// Spreadsheet-friendly history, same columns as the old Google Sheet
+function exportCSV(){
+  const rows = D.history.slice().sort((a, b) => a.ts - b.ts)
+    .map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next]);
+  const csv = toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA'], ...rows]);
+  download(fileBase() + '_history.csv', '\uFEFF' + csv, 'text/csv');   // \uFEFF = BOM so Excel reads UTF-8
+}
+
+// Replace everything on this device with a backup file
+function restore(text){
+  let file;
+  try { file = JSON.parse(text); } catch(e){ toast('That is not a valid backup file'); return; }
+  if(file.app !== 'gym-tracker' || !Array.isArray(file.exercises)){ toast('That is not a Gym Tracker backup'); return; }
+  const n = Array.isArray(file.history) ? file.history.length : 0;
+  if(!confirm(`Replace everything on this device with this backup?\n\n${file.exercises.length} exercises, ${n} logged exercises.`)) return;
+  const {app, exportedAt, ...data} = file;
+  D = normalize(data);
+  activeProgramId = null;
+  persist(); render(); toast('Backup restored');
+}
 
 // Rows (array of arrays) to CSV text. Fields with commas/quotes get wrapped in quotes.
 function toCSV(rows){
@@ -569,14 +795,6 @@ function toCSV(rows){
     v = String(v ?? '');
     return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
   }).join(',')).join('\r\n');
-}
-
-// Download text as a file
-function download(name, text){
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob(['\uFEFF' + text], {type:'text/csv'}));   // \uFEFF = BOM so Excel reads UTF-8
-  a.download = name;
-  document.body.appendChild(a); a.click(); a.remove();
 }
 
 // CSV text to rows. Handles quotes, comma or semicolon separators and Windows line endings.
@@ -600,7 +818,7 @@ function parseCSV(t){
   return rows.filter(r => r.some(x => x.trim()));
 }
 
-// Understands "1-12-2026 20:56:32" (Dutch Sheets) and "2026-12-01 20:56:32" (our export)
+// Understands "1-12-2026 20:56:32" (Dutch Sheets) and "2026-12-01 20:56:32"
 function parseDate(s){
   s = String(s).trim();
   const m = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/);
@@ -608,81 +826,75 @@ function parseDate(s){
   return isNaN(t) ? null : t.getTime();
 }
 
-// Works out if the file holds history or exercises (by its column names) and merges it in
+// Old-style CSV import: works out if the file holds history or exercises and merges it in
 function importCSV(text){
   const rows = parseCSV(text);
   if(rows.length < 2){ toast('That file looks empty'); return; }
   const head = rows[0].map(h => h.trim().toLowerCase());
-  const col = name => head.indexOf(name);
-  const get = (r, name) => (r[col(name)] || '').trim();
+  const get = (r, name) => (r[head.indexOf(name)] || '').trim();
   const body = rows.slice(1);
 
-  if(col('actuala') > -1){                                   // ---- history file
+  if(head.includes('actuala')){                              // ---- history file
     const seen = new Set(D.history.map(h => h.ts + '|' + h.id));   // skip rows we already have
     let n = 0;
     for(const r of body){
       const ts = parseDate(get(r, 'timestamp')), id = get(r, 'exerciseid'), w = num(get(r, 'actuala'));
       if(ts == null || !id || w == null || seen.has(ts + '|' + id)) continue;
       const known = D.exercises.find(e => e.id === id);
-      D.history.push({
-        ts, id, w,
-        name: get(r, 'exercise') || (known ? known.name : id),
-        inc: /^(true|waar|1)$/i.test(get(r, 'increasenext')),
-        next: num(get(r, 'nexta')) ?? w
-      });
+      D.history.push({ts, id, w, name: get(r, 'exercise') || (known ? known.name : id),
+        inc: /^(true|waar|1)$/i.test(get(r, 'increasenext')), next: num(get(r, 'nexta')) ?? w});
       n++;
     }
     persist(); render(); toast('Imported ' + n + ' workouts');
 
-  } else if(col('starta') > -1){                             // ---- exercises file
+  } else if(head.includes('starta')){                        // ---- exercises file
     let n = 0;
     for(const r of body){
       const id = get(r, 'exerciseid'), name = get(r, 'exercise');
       if(!id || !name) continue;
-      const fields = {
-        id, name,
-        unit: get(r, 'unit') || 'kg',
-        start: num(get(r, 'starta')) ?? 0,
-        step: num(get(r, 'stepa')) ?? 0,
-        note: get(r, 'instructions'),
-        rest: Math.max(0, Math.round(num(get(r, 'restsec')) || 0))
-      };
+      const rest = get(r, 'restsec');
+      const fields = {id, name, unit: get(r, 'unit') || 'kg', start: num(get(r, 'starta')) ?? 0,
+        step: num(get(r, 'stepa')) ?? 0, note: get(r, 'instructions'), rest: rest === '' ? null : Math.round(num(rest) || 0)};
       const existing = D.exercises.find(x => x.id === id);
       if(existing) Object.assign(existing, fields); else D.exercises.push(fields);
       n++;
     }
     persist(); render(); toast('Imported ' + n + ' exercises');
 
-  } else toast('Could not recognise this CSV');
+  } else toast('Could not recognise this file');
 }
 
+// One file picker for everything: JSON = backup, anything else = old CSV
 $('#file').onchange = e => {
   const f = e.target.files[0];
   if(!f) return;
   const reader = new FileReader();
-  reader.onload = () => { importCSV(String(reader.result)); e.target.value = ''; close(); };
+  reader.onload = () => {
+    const text = String(reader.result);
+    if(text.trim().startsWith('{')) restore(text); else importCSV(text);
+    e.target.value = ''; close();
+  };
   reader.readAsText(f);
 };
 
 
 /* =====================================================================
-   9. BUTTON ACTIONS
+   11. BUTTON ACTIONS
    Every clickable element in the HTML has data-a="actionName".
    One click listener (below) finds that name here and runs it.
    `d` = the element's data-* attributes, e.g. data-id="squat" -> d.id
    ===================================================================== */
 const A = {
   // navigation
-  menu, close, manage, hist, managePrograms,
+  menu, close, settings, stats, manage, hist, managePrograms,
   home:    () => { activeProgramId = null; close(); render(); },
   program: d => { activeProgramId = d.id; close(); render(); },
 
-  // logging
+  // logging and rest timer
   log:  d => openLog(d.id),
   nud:  d => { const w = num($('#lW').value) || 0; $('#lW').value = Math.max(0, Math.round((w + (+d.d) * cur.step) * 100) / 100); updateNext(); },
   inc:  d => setInc(d.v === '1'),
-  save,
-  startRest, stopRest,
+  save, startRest, stopRest,
 
   // exercises
   edit:   d => edit(d.id),
@@ -710,20 +922,11 @@ const A = {
     persist(); render(); managePrograms();
   },
 
-  // history, backup, settings
+  // history, settings, backup
   delH: d => { D.history = D.history.filter(h => !(h.ts === +d.ts && h.id === d.id)); persist(); render(); hist(); },
-  expH: () => {
-    const rows = D.history.slice().sort((a, b) => a.ts - b.ts)
-      .map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next]);
-    download('gym-history.csv', toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA'], ...rows]));
-    store.set('gym_exported', D.history.length); render();
-  },
-  expE: () => download('gym-exercises.csv', toCSV([
-    ['ExerciseID','Exercise','Unit','StartA','StepA','Instructions','RestSec'],
-    ...D.exercises.map(e => [e.id, e.name, e.unit, e.start, e.step, e.note, e.rest || ''])
-  ])),
-  imp:  () => $('#file').click(),
-  name: () => { const n = prompt('Your name', store.get('gym_name')); if(n !== null){ store.set('gym_name', n.trim()); render(); } }
+  saveSettings, exportAll,
+  expCSV: exportCSV,
+  imp: () => $('#file').click()
 };
 
 // One listener for the whole page: find the closest element with data-a and run its action.
