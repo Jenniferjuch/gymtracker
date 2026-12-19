@@ -3,33 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1c2127">
+<meta name="theme-color" content="#232b3d">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Gym">
 <title>Gym</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🏋️%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&display=swap">
 
 <style>
 /* ===== Colours =====
    All colours are variables, so light and dark mode only change them here.
-   --plate = amber accent, --ok = green used for "done today". */
+   --plate = sunny yellow accent    --head = navy header band
+   --ok = green (done today)        --hot = orange (stuck: go for it!) */
 :root{
-  --bg:#eef1f4; --panel:#fff; --ink:#161b21; --mute:#6b7683; --line:#d9dee4;
-  --plate:#e39b00; --plate-ink:#161b21;
-  --btn:#1c2127; --btn-ink:#fff;
-  --ok:#4b9b70; --ok-ink:#28734a;
-  --err:#c0392b;
+  --bg:#fff8ec; --panel:#ffffff; --ink:#1f2638; --mute:#6c7487; --line:#efe3cf;
+  --plate:#ffc21a; --plate-ink:#1f2638; --spark:#f08a00;
+  --btn:#232b3d; --btn-ink:#ffffff;
+  --head:#232b3d; --head-ink:#ffffff;
+  --ok:#2fae72; --ok-ink:#1b7a4d;
+  --hot:#ff6b1a;
+  --err:#d6392b;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){
   :root{
-    --bg:#1c2127; --panel:#252b32; --ink:#eef1f4; --mute:#97a3b0; --line:#333b44;
-    --plate:#f2a900;
-    --btn:#eef1f4; --btn-ink:#161b21;
-    --ok:#6fc596; --ok-ink:#a7d8b8;
-    --err:#ff7b6b;
+    --bg:#2b3447; --panel:#364159; --ink:#f5f7fb; --mute:#aab4c8; --line:#46526c;
+    --plate:#ffc933; --plate-ink:#1f2638; --spark:#ffc933;
+    --btn:#ffc933; --btn-ink:#1f2638;
+    --head:#1f2738; --head-ink:#ffffff;
+    --ok:#5fd39a; --ok-ink:#a9eccb;
+    --hot:#ff8a4c;
+    --err:#ff8a7a;
     color-scheme:dark;
   }
 }
@@ -41,17 +48,19 @@ html.lock,html.lock body{overflow:hidden}              /* page can't scroll behi
 body{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 
-/* The header sticks to the top so the menu button is always in reach */
-header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 20px 10px;transition:padding .2s}
+/* Navy header band with the date and time. It sticks to the top so the menu button is always in reach */
+header{position:sticky;top:0;z-index:2;background:var(--head);color:var(--head-ink);display:flex;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 20px 16px;border-radius:0 0 24px 24px;transition:padding .2s}
 html.timing header{padding-top:calc(66px + env(safe-area-inset-top))}   /* make room for the rest timer pill */
-h1{margin:0;font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.01em}
-.sub{color:var(--mute);font-size:14px;margin:2px 0 0}
-#status{padding:0 20px 10px;color:var(--mute);font-size:14px}
+.hd small{display:block;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--plate)}
+.hd b{display:block;font:700 48px/1 "Barlow Condensed",system-ui,sans-serif;letter-spacing:.01em}
+.hd span{font-size:14px;opacity:.85}
+header .icon{border-color:rgba(255,255,255,.3);color:inherit}
+#status{padding:12px 20px 4px;color:var(--mute);font-size:14px}
 #status:empty{display:none}
 #status[data-a]{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 
 /* ===== Lists (main screen and sheets) ===== */
-ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+ul{list-style:none;margin:12px 0 0;padding:0;border-top:1px solid var(--line)}
 li,.row{display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);cursor:pointer;background:var(--panel)}
 li:active,.row:active{filter:brightness(.96)}
 .nm{flex:1;min-width:0}
@@ -60,12 +69,26 @@ li:active,.row:active{filter:brightness(.96)}
 .wt{font:700 34px/1 "Barlow Condensed",system-ui,sans-serif;text-align:right;white-space:nowrap}
 .wt small{display:block;font:500 12px system-ui,sans-serif;color:var(--mute)}
 .tag{display:inline-block;background:var(--plate);color:var(--plate-ink);font-weight:600;font-size:12px;border-radius:6px;padding:1px 7px;margin-right:6px}
+.tag.hot{background:var(--hot);color:#fff}
 .ico{font-size:22px;width:30px;text-align:center}
 
 /* Exercise already logged today: green tint and a check mark */
 li.done{background:color-mix(in srgb,var(--ok) 14%,var(--panel))}
 li.done .nm b,li.done .wt{color:var(--ok-ink)}
 .check{display:inline-flex;align-items:center;justify-content:center;width:25px;height:25px;flex:0 0 25px;border-radius:50%;background:color-mix(in srgb,var(--ok) 25%,var(--panel));color:var(--ok-ink);font-size:15px;font-weight:800}
+
+/* Exercise stuck for 3+ sessions: orange tint and edge, a reminder to go for it */
+li.stuck{background:color-mix(in srgb,var(--hot) 14%,var(--panel));box-shadow:inset 4px 0 0 var(--hot)}
+.push{background:color-mix(in srgb,var(--hot) 16%,var(--panel));border-left:4px solid var(--hot);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px}
+
+/* Tutorial */
+.tour{font-size:16px;line-height:1.5;text-align:center;margin:6px 0 0}
+.legend{display:grid;gap:10px;text-align:left;font-size:15px;margin-top:10px}
+.legend div{display:flex;align-items:center;gap:10px}
+.legend .check{flex:0 0 25px}
+.dots{display:flex;justify-content:center;gap:6px;margin:20px 0 16px}
+.dots i{width:8px;height:8px;border-radius:50%;background:var(--line)}
+.dots i.on{background:var(--plate);width:22px;border-radius:4px}
 
 /* ===== Bottom sheet =====
    Structure: .sheet > .bar (back + close, never scrolls) + .body (scrolls) */
@@ -130,15 +153,15 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .card .top .tag{margin:0}
 .card p{margin:2px 0 6px;font-size:13px;color:var(--mute)}
 .spark{width:100%;height:auto;display:block}
-.spark polyline{fill:none;stroke:var(--plate);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.spark circle{fill:var(--plate)}
+.spark polyline{fill:none;stroke:var(--spark);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.spark circle{fill:var(--spark)}
 
 /* ===== Floating bits: toast, rest timer, confetti ===== */
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--btn);color:var(--btn-ink);padding:10px 16px;border-radius:12px;z-index:9;display:none;text-align:center}
 .toast.on{display:block}
-#timer{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:12px;background:var(--btn);color:var(--btn-ink);padding:6px 6px 6px 18px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:94vw;white-space:nowrap}
+#timer{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:12px;background:var(--plate);color:var(--plate-ink);padding:6px 6px 6px 18px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.3);max-width:94vw;white-space:nowrap}
 #timer.on{display:flex}
-#timer.over{background:var(--plate);color:var(--plate-ink)}
+#timer.over{background:var(--hot);color:#fff}
 #timer span{font-size:13px;overflow:hidden;text-overflow:ellipsis;max-width:34vw}
 #timer b{font:700 28px/1 "Barlow Condensed",system-ui,sans-serif}
 #timer .x{color:inherit;font-size:18px}
@@ -148,7 +171,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 
 <body>
 <header>
-  <div><h1>Gym</h1><p class="sub" id="who"></p></div>
+  <div class="hd"><small id="who">Gym tracker</small><b id="clock"></b><span id="date"></span></div>
   <button class="icon" data-a="menu" aria-label="Menu">☰</button>
 </header>
 <div id="status"></div>
@@ -194,11 +217,11 @@ const DEFAULTS = [
   ['calf',            'Standing Calf Raise',      'kg',       30,   2.5,  ''],
   ['leg_curl',        'Seated Leg Curl',          'kg',       30,   3.75, ''],
   ['leg_extension',   'Leg Extension',            'kg',       30,   3.75, ''],
-  ['chest_press',     'Chest Press',              'kg/side',  22,   2,    ''],
-  ['barbell_row',     'Barbell Row',              'kg/side',  26,   2,    ''],
-  ['latpull_down',    'Lat Pulldown',             'lbs',      50.5, 1.75, ''],
-  ['bicep_curl',      'Bicep Curl',               'kg',       14,   2,    ''],
-  ['tricep_pushdown', 'Tricep Pushdown',          'lbs',      26,   3.5,  '']
+  ['chest_press',     'Chest Press',              'kg/side',  10,   2,    ''],
+  ['barbell_row',     'Barbell Row',              'kg/side',  14,   2,    ''],
+  ['latpull_down',    'Lat Pulldown',             'lbs',      20,   1.75, ''],
+  ['bicep_curl',      'Bicep Curl',               'kg',       6,    2,    ''],
+  ['tricep_pushdown', 'Tricep Pushdown',          'lbs',      10,   3.5,  '']
 ].map(a => ({id:a[0], name:a[1], unit:a[2], start:a[3], step:a[4], note:a[5], rest:null}));
 
 // The built-in program that always lists every exercise
@@ -249,6 +272,9 @@ const dShort = t => new Date(t).toLocaleDateString('en-GB', {day:'numeric', mont
 // Timestamp as "2026-12-19 14:05:09" (a format Google Sheets and Excel understand)
 const stamp = t => { const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
 
+// A calendar day as "2026-12-19" (used to group logs per day)
+const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
+
 // Make an id from a name that is not used yet: "Chest Fly" -> "chest_fly", "chest_fly_2", ...
 function uniqueId(name, list, fallback){
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'') || fallback;
@@ -287,6 +313,19 @@ const completedPrograms = () => D.programs.filter(p => {
   const list = programExercises(p);
   return list.length > 0 && list.every(e => loggedToday(e.id));
 });
+
+// "Stuck" reminder: how many sessions in a row (counting back from the latest) the weight did not go up.
+// Several logs on the same day count as one session. At STUCK_AT sessions the exercise turns orange.
+const STUCK_AT = 3;
+function stuckSessions(id){
+  const perDay = new Map();
+  D.history.filter(h => h.id === id).sort((a, b) => a.ts - b.ts).forEach(h => perDay.set(dayKey(h.ts), h));
+  const s = [...perDay.values()];
+  if(!s.length) return 0;
+  let n = 1;
+  for(let i = s.length - 1; i > 0 && s[i].w <= s[i-1].w; i--) n++;
+  return n;
+}
 
 // Rest time in seconds for an exercise: its own value, or the default from Settings
 const restFor = e => e.rest == null ? D.settings.defaultRest : e.rest;
@@ -336,7 +375,7 @@ window.addEventListener('popstate', e => { if(sheetOpen && !(e.state && e.state.
 let activeProgramId = null;   // null = show the list of programs
 
 function render(){
-  $('#who').textContent = D.settings.name || '';
+  $('#who').textContent = 'Gym tracker' + (D.settings.name ? ' · ' + D.settings.name : '');
 
   // Gentle reminder to back up after 10 new workouts (tap it to open Settings)
   const since = D.history.length - (+store.get('gym_exported') || 0);
@@ -346,6 +385,17 @@ function render(){
 
   const p = activeProgramId && D.programs.find(x => x.id === activeProgramId);
   if(p) renderProgram(p); else { activeProgramId = null; renderPrograms(); }
+}
+
+// Date and time in the header. Also redraws the list when midnight passes (green ticks reset).
+let clockDay = '';
+function updateClock(){
+  const n = new Date();
+  $('#clock').textContent = n.toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'});
+  $('#date').textContent = n.toLocaleDateString('en-GB', {weekday:'long', day:'numeric', month:'long'});
+  const k = dayKey(n.getTime());
+  if(clockDay && k !== clockDay) render();
+  clockDay = k;
 }
 
 function renderPrograms(){
@@ -362,8 +412,10 @@ function renderProgram(p){
     const rec = l ? l.next : e.start;               // recommended weight for next time
     const up = l && l.next > l.w;                   // last time you chose "increase"
     const done = loggedToday(e.id);
-    const sub = !l ? 'Not logged yet' : (up ? '<span class="tag">Increase</span>' : '') + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
-    return `<li class="${done ? 'done' : ''}" data-a="log" data-id="${esc(e.id)}">
+    const stuck = !done && stuckSessions(e.id) >= STUCK_AT;      // orange "go for it" row
+    const badge = stuck ? '<span class="tag hot">🔥 Go for it</span>' : (up ? '<span class="tag">Increase</span>' : '');
+    const sub = !l ? 'Not logged yet' : badge + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
+    return `<li class="${done ? 'done' : stuck ? 'stuck' : ''}" data-a="log" data-id="${esc(e.id)}">
       ${done ? '<span class="check" aria-label="Completed today">✓</span>' : ''}
       <div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div>
       <div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
@@ -402,7 +454,10 @@ function openLog(id){
   if(!cur) return;
   const l = latest(id), rec = l ? l.next : cur.start, rest = restFor(cur);
   const hint = [cur.note, 'Step ' + fmt(cur.step) + ' ' + cur.unit, rest ? 'Rest ' + mmss(rest) : ''].filter(Boolean).join(' · ');
-  panel(`<h2>${esc(cur.name)}</h2><p class="hint">${esc(hint)}</p>
+  const stuckN = loggedToday(id) ? 0 : stuckSessions(id);
+  const push = stuckN >= STUCK_AT
+    ? `<div class="push">🔥 <b>${stuckN} sessions in a row</b> without going up. Give it everything today and go for the increase!</div>` : '';
+  panel(`<h2>${esc(cur.name)}</h2><p class="hint">${esc(hint)}</p>${push}
     <div class="stepper">
       <button data-a="nud" data-d="-1" aria-label="Lower weight">−</button>
       <input id="lW" type="text" inputmode="decimal" value="${rec ?? ''}">
@@ -516,7 +571,8 @@ function menu(){
     item('managePrograms', '📋', 'Programs',  'Group exercises into workouts') +
     item('manage',         '🏋️', 'Exercises', 'Weights, steps and rest times') +
     item('hist',           '🕘', 'History',   'Everything you have logged') +
-    item('settings',       '⚙️', 'Settings',  'Name, rest time and backup'));
+    item('settings',       '⚙️', 'Settings',  'Name, rest time and backup') +
+    item('tourOpen',       '❓', 'How it works', 'A quick tour of the app'));
 }
 
 /* ---- Settings and backup ---- */
@@ -651,11 +707,35 @@ function hist(){
 
 
 /* =====================================================================
+   8b. TUTORIAL
+   Shown once on first use (flag "gym_tour" in localStorage) and available in Menu → How it works.
+   Each page is [emoji, title, html text]. Add or edit pages here.
+   ===================================================================== */
+const TOUR = [
+  ['👋', 'Welcome to Gym Tracker', 'Log the weight you lift. The app remembers it and tells you what to lift next time.'],
+  ['🏋️', 'Log an exercise', 'Open a program, tap an exercise and enter the weight you used. Then choose <b>Increase next time</b> or <b>Keep the same</b> and save. The recommended weight updates by itself.'],
+  ['🎨', 'What the colours mean', `<div class="legend">
+      <div><span class="check">✓</span> Green: you logged it today</div>
+      <div><span class="tag">Increase</span> You chose to go up last time</div>
+      <div><span class="tag hot">🔥 Go for it</span> 3 sessions without going up: give it your all today!</div></div>`],
+  ['⏱', 'Rest timer and programs', 'Tap <b>Start rest timer</b> inside an exercise. In <b>Menu → Programs</b> you can group exercises into workouts and put them in your own order. Finish every exercise of a program in one day for a surprise.'],
+  ['💾', 'Your data', 'Everything is stored on this phone only. Use <b>Menu → Settings → Export backup</b> every now and then. Your progress and workouts per month are under <b>Menu → Stats</b>. You can open this tour again from the menu.']
+];
+function tour(i){
+  const [icon, title, text] = TOUR[i], last = i === TOUR.length - 1;
+  panel(`<div style="text-align:center;padding-top:4px"><div style="font-size:60px;line-height:1.1">${icon}</div><h2>${title}</h2></div>
+    <p class="tour">${text}</p>
+    <div class="dots">${TOUR.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
+    <button class="main" data-a="tour" data-i="${last ? -1 : i + 1}">${last ? "Let's go!" : 'Next'}</button>
+    ${i > 0 ? `<button class="link" data-a="tour" data-i="${i - 1}">‹ Previous</button>` : ''}`);
+}
+
+
+/* =====================================================================
    9. STATS
    A "workout" = one calendar day on which you logged at least one exercise.
    An "increase" = you lifted more than the previous time you logged that exercise.
    ===================================================================== */
-const dayKey = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); };
 const workoutDays = () => new Set(D.history.map(h => dayKey(h.ts)));
 const monthCount = (days, y, m) => [...days].filter(k => k.startsWith(y + '-' + pad(m+1) + '-')).length;
 
@@ -887,6 +967,8 @@ $('#file').onchange = e => {
 const A = {
   // navigation
   menu, close, settings, stats, manage, hist, managePrograms,
+  tourOpen: () => tour(0),
+  tour:     d => +d.i < 0 ? close() : tour(+d.i),
   home:    () => { activeProgramId = null; close(); render(); },
   program: d => { activeProgramId = d.id; close(); render(); },
 
@@ -939,7 +1021,13 @@ document.addEventListener('click', e => {
 // Typing a weight updates the "Next time" line live
 document.addEventListener('input', e => { if(e.target.id === 'lW') updateNext(); });
 
-render();   // draw the screen for the first time
+// Redraw the clock when the phone wakes up, and every 10 seconds
+document.addEventListener('visibilitychange', updateClock);
+setInterval(updateClock, 10000);
+
+render();        // draw the screen for the first time
+updateClock();
+if(!store.get('gym_tour')){ store.set('gym_tour', '1'); tour(0); }   // first-time users get the tutorial
 </script>
 </body>
 </html>
