@@ -84,6 +84,7 @@ li.done .nm b,li.done .wt{color:var(--ok-ink)}
 
 /* Exercise stuck for 3+ sessions: orange tint and edge, a reminder to go for it */
 li.stuck{background:color-mix(in srgb,var(--hot) 14%,var(--panel));box-shadow:inset 4px 0 0 var(--hot)}
+.push.go{background:color-mix(in srgb,var(--plate) 14%,var(--panel));border-left-color:var(--plate)}
 .push{background:color-mix(in srgb,var(--hot) 16%,var(--panel));border-left:4px solid var(--hot);border-radius:12px;padding:10px 12px;margin:0 0 14px;font-size:14px}
 
 /* Tutorial */
@@ -130,6 +131,10 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
 .stepper{display:flex;align-items:center;gap:10px;margin:8px 0 16px}
 .stepper button{width:56px;height:56px;border-radius:14px;border:1px solid var(--line);background:none;font-size:26px}
 .stepper input{flex:1;min-width:0;height:56px;text-align:center;font:700 34px "Barlow Condensed",system-ui,sans-serif;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink)}
+.stepper.small{margin:4px 0 16px}
+.stepper.small button{width:48px;height:48px;font-size:22px}
+.stepper.small input{height:48px;font:700 26px "Barlow Condensed",system-ui,sans-serif}
+.hit{color:var(--plate);font-weight:600}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .seg button{padding:14px 8px;border-radius:12px;border:1px solid var(--line);background:none}
 .seg button[aria-pressed=true]{background:var(--plate);color:var(--plate-ink);border-color:var(--plate);font-weight:600}
@@ -201,6 +206,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
      Colours and fonts ........ the <style> block at the top (variables in :root)
      Starting exercises ........ DEFAULTS in section 1
      "Go for it" rule .......... stuckSessions() / isStuck() in section 2
+     Reps and the 12-rep hint .. defaultReps(), repsMaxed() in section 2, the reps stepper in section 5
      Barbell total / plates .... barTotal() and plateSplit() in section 5
      Movement patterns ......... PATTERNS, DEFAULT_PATTERNS, PLANS in section 1 and section 8c
      Warm-up ................... section 8a      Tutorial pages ... TOUR in section 8b
@@ -212,8 +218,9 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
    1. DATA
    Everything is stored in the browser (localStorage) under one key.
    Shape of the data object D (this is also exactly what the backup file contains):
-     D.settings  = {name, defaultRest, stuckAt, barWeight, plates}
-                   defaultRest = seconds, stuckAt = sessions before "go for it" (0 = off),
+     D.settings  = {name, defaultRest, stuckAt, repMin, repMax, barWeight, plates}
+                   defaultRest = seconds, stuckAt = sessions without progress before "go for it" (0 = off),
+                   repMin/repMax = your rep range (reps restart at repMin when the weight goes up),
                    barWeight = kg, plates = plate sizes you own (kg),
                    patterns = {squat:'exerciseId', hinge:'exerciseId', ...} your exercise per movement pattern
      D.exercises = [{id, name, unit, start, step, note, rest, bar, plates}]
@@ -223,7 +230,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
      D.programs  = [{id, name, all, exerciseIds, slots}]          exerciseIds order = display order.
                    slots (programs from the guide) = [{p:'hinge', c:true}, ...]: a pattern per slot,
                    c = compound. The exercise for a slot comes from D.settings.patterns
-     D.history   = [{ts, id, name, w, inc, next}]                 one entry per logged exercise
+     D.history   = [{ts, id, name, w, reps, inc, next}]  reps = reps in your weakest set (null if not entered)                 one entry per logged exercise
    ===================================================================== */
 
 // Shortcut for document.querySelector
@@ -326,7 +333,7 @@ function normalize(d){
   if(!Array.isArray(d.history))   d.history = [];
   if(!Array.isArray(d.warmups))   d.warmups = [];
   if(!Array.isArray(d.programs))  d.programs = [];
-  d.settings = {name:'', defaultRest:120, stuckAt:3, barWeight:20, plates:[25, 20, 15, 10, 5, 2.5, 1.25], ...d.settings};
+  d.settings = {name:'', defaultRest:120, stuckAt:3, repMin:8, repMax:12, barWeight:20, plates:[25, 20, 15, 10, 5, 2.5, 1.25], ...d.settings};
   d.settings.patterns = {...DEFAULT_PATTERNS, ...d.settings.patterns};   // your exercise per movement pattern
   if(!d.settings.name) d.settings.name = store.get('gym_name');      // name from older versions
   if(!d.v || d.v < 2) d.exercises.forEach(e => { if(!e.rest) e.rest = null; });   // old "0" meant "not set"
@@ -418,19 +425,30 @@ const completedPrograms = () => D.programs.filter(p => {
 });
 
 // "Stuck" reminder: how many sessions in a row (counting back from the latest) the weight did not go up.
-// Several logs on the same day count as one session.
+// Several logs on the same day count as one session. Progress = more weight, or more reps at the same weight.
 function stuckSessions(id){
   const perDay = new Map();
   D.history.filter(h => h.id === id).sort((a, b) => a.ts - b.ts).forEach(h => perDay.set(dayKey(h.ts), h));
   const s = [...perDay.values()];
   if(!s.length) return 0;
+  // Progress = more weight, or the same weight with more reps than the session before
+  const progressed = (a, b) => a.w > b.w || (a.w === b.w && a.reps != null && b.reps != null && a.reps > b.reps);
   let n = 1;
-  for(let i = s.length - 1; i > 0 && s[i].w <= s[i-1].w; i--) n++;
+  for(let i = s.length - 1; i > 0 && !progressed(s[i], s[i-1]); i--) n++;
   return n;
 }
 
 // Is the exercise "stuck"? The number of sessions is a setting (Settings → Go-for-it reminder). 0 turns it off.
-const isStuck = id => D.settings.stuckAt >= 2 && stuckSessions(id) >= D.settings.stuckAt;
+const isStuck = id => D.settings.stuckAt >= 2 && stuckSessions(id) >= D.settings.stuckAt && !repsMaxed(id);
+
+// Did the last session reach the top of your rep range without you choosing to go up? Then it is time to go up.
+const repsMaxed = id => { const l = latest(id); return !!l && l.reps != null && l.reps >= D.settings.repMax && l.next <= l.w; };
+
+// Reps to start with: back to the bottom of your range when the weight goes up, otherwise your last reps
+function defaultReps(l, w){
+  if(!l || w == null || w > l.w) return D.settings.repMin;
+  return l.reps ?? D.settings.repMin;
+}
 
 // Rest time in seconds for an exercise: its own value, or the default from Settings
 const restFor = e => e.rest == null ? D.settings.defaultRest : e.rest;
@@ -518,8 +536,10 @@ function exerciseRow(e, slot){
   const up = l && l.next > l.w;                   // last time you chose "increase"
   const done = loggedToday(e.id);
   const stuck = !done && isStuck(e.id);           // brown "go for it" row
-  const badge = stuck ? '<span class="tag hot">🔥 Go for it</span>' : (up ? '<span class="tag">Increase</span>' : '');
-  const sub = !l ? 'Not logged yet' : badge + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
+  const badge = stuck ? '<span class="tag hot">🔥 Go for it</span>'
+              : repsMaxed(e.id) && !done ? '<span class="tag">🎯 Go up?</span>'
+              : (up ? '<span class="tag">Increase</span>' : '');
+  const sub = !l ? 'Not logged yet' : badge + 'Last ' + fmt(l.w) + (l.reps != null ? ' × ' + l.reps : '') + ' on ' + dShort(l.ts);
   const label = slot ? `<small class="pat">${esc(PATTERNS[slot.p].name)} · ${slot.c ? 'compound' : 'accessory'}</small>` : '';
   return `<li class="${done ? 'done' : stuck ? 'stuck' : ''}" data-a="log" data-id="${esc(e.id)}">
     ${done ? '<span class="check" aria-label="Completed today">✓</span>' : ''}
@@ -553,6 +573,7 @@ function renderProgram(p){
    5. LOGGING A WORKOUT
    `cur` = the exercise being logged, `inc` = "increase next time" switch
    ===================================================================== */
+let repsTouched = false;      // has the reps box been changed by you? (then we stop auto-filling it)
 let cur = null, inc = false;   // inc starts as false: the weight only goes up when YOU choose "Increase next time"
 
 // Weight you'll be recommended next time, based on what's typed and the switch
@@ -589,6 +610,18 @@ function updateInfo(){
   $('#lInfo').innerHTML = lines.join('<br>');
 }
 
+// Reps box: refill it when the weight changes (unless you already typed your own reps)
+function syncReps(){
+  if(repsTouched) return;
+  $('#lR').value = defaultReps(latest(cur.id), num($('#lW').value));
+}
+// The hint that appears when you reach the top of your rep range during this workout
+function updateRepHint(){
+  const r = num($('#lR').value);
+  $('#lRepHint').textContent = repsTouched && r != null && r >= D.settings.repMax
+    ? `🎯 ${fmt(r)} reps! Ready to go up in weight? Choose "Increase next time".` : '';
+}
+
 // Update the "Next time: ..." line (and the barbell info)
 function updateNext(){
   const n = nextVal();
@@ -609,14 +642,24 @@ function openLog(id){
   const hint = [cur.note, 'Step ' + fmt(cur.step) + ' ' + cur.unit, rest ? 'Rest ' + mmss(rest) : ''].filter(Boolean).join(' · ');
   const stuckN = loggedToday(id) ? 0 : stuckSessions(id);
   const push = stuckN && isStuck(id)
-    ? `<div class="push">🔥 <b>${stuckN} sessions in a row</b> without going up. Give it everything today and go for the increase! (Nothing changes automatically: you decide below.)</div>` : '';
-  panel(`<h2>${esc(cur.name)}</h2><p class="hint">${esc(hint)}</p>${push}
+    ? `<div class="push">🔥 <b>${stuckN} sessions in a row</b> without more weight or reps. Give it everything today! (Nothing changes automatically: you decide below.)</div>` : '';
+  const goUp = !loggedToday(id) && repsMaxed(id)
+    ? `<div class="push go">🎯 Last time you hit <b>${l.reps} reps</b>. Ready to go up in weight? You decide below.</div>` : '';
+  repsTouched = false;
+  panel(`<h2>${esc(cur.name)}</h2><p class="hint">${esc(hint)}</p>${push}${goUp}
     <div class="stepper">
       <button data-a="nud" data-d="-1" aria-label="Lower weight">−</button>
       <input id="lW" type="text" inputmode="decimal" value="${rec ?? ''}">
       <button data-a="nud" data-d="1" aria-label="Raise weight">+</button>
     </div>
     <p class="meta" id="lInfo"></p>
+    <label for="lR" style="margin:0 0 4px">Reps in your weakest set</label>
+    <div class="stepper small">
+      <button data-a="repNud" data-d="-1" aria-label="Fewer reps">−</button>
+      <input id="lR" type="text" inputmode="numeric" value="${defaultReps(l, rec)}">
+      <button data-a="repNud" data-d="1" aria-label="More reps">+</button>
+    </div>
+    <p class="meta hit" id="lRepHint"></p>
     <div class="seg">
       <button data-a="inc" data-v="1" aria-pressed="false">Increase next time</button>
       <button data-a="inc" data-v="0" aria-pressed="true">Keep the same</button>
@@ -632,7 +675,8 @@ function save(){
   if(w == null){ $('#lN').textContent = 'Enter the weight you used.'; return; }
 
   const before = completedPrograms().map(p => p.id);          // which programs were complete before this save
-  D.history.push({ts: Date.now(), id: cur.id, name: cur.name, w, inc, next: nextVal()});
+  const r = num($('#lR').value);
+  D.history.push({ts: Date.now(), id: cur.id, name: cur.name, w, reps: r == null ? null : Math.max(0, Math.round(r)), inc, next: nextVal()});
   persist(); close(); render();
 
   // Any program that just became fully green? Celebrate!
@@ -740,8 +784,13 @@ function settings(){
     <p class="hint" style="margin:6px 0 0">Choose your exercise for squat, hinge, push, pull... Programs from the guide follow your choices.</p>
     <label>Default rest time in seconds (120 = 2 minutes, 0 = no timer)</label>
     <input class="field" id="sR" inputmode="numeric" value="${D.settings.defaultRest}">
-    <label>"Go for it" reminder after how many sessions without an increase? (0 = off)</label>
+    <label>"Go for it" reminder after how many sessions without progress (more weight or more reps)? 0 = off</label>
     <input class="field" id="sS" inputmode="numeric" value="${D.settings.stuckAt}">
+    <label>Rep range: lowest and highest. Reps start at the lowest after you go up, and you get a reminder at the highest.</label>
+    <div style="display:flex;gap:8px">
+      <input class="field" id="sMin" inputmode="numeric" value="${D.settings.repMin}" aria-label="Lowest reps">
+      <input class="field" id="sMax" inputmode="numeric" value="${D.settings.repMax}" aria-label="Highest reps">
+    </div>
     <label>Barbell weight in kg</label>
     <input class="field" id="sB" inputmode="decimal" value="${D.settings.barWeight}">
     <label>Plates you have, in kg per side (separate with commas)</label>
@@ -760,6 +809,8 @@ function saveSettings(){
   s.name = $('#sN').value.trim();
   s.defaultRest = Math.max(0, Math.round(num($('#sR').value) ?? 120));
   s.stuckAt = Math.max(0, Math.round(num($('#sS').value) ?? 3));
+  s.repMin = Math.max(1, Math.round(num($('#sMin').value) ?? 8));
+  s.repMax = Math.max(s.repMin, Math.round(num($('#sMax').value) ?? 12));
   s.barWeight = Math.max(0, num($('#sB').value) ?? 20);
   const plates = [...new Set($('#sP').value.split(/[\s,;]+/).map(num).filter(x => x > 0))].sort((a, b) => b - a);
   if(plates.length) s.plates = plates;
@@ -906,7 +957,7 @@ function hist(){
   const rows = D.history.slice().sort((a, b) => b.ts - a.ts).slice(0, 150);   // newest 150
   panel(`<h2>History</h2><p class="hint">Newest first. Tap × to delete a mistake.</p>` +
     (rows.map(h => `<div class="row" style="cursor:default">
-      <div class="nm"><b>${esc(h.name)}</b><span>${dShort(h.ts)} · ${h.inc ? 'increase' : 'same'} → ${fmt(h.next)}</span></div>
+      <div class="nm"><b>${esc(h.name)}</b><span>${dShort(h.ts)} · ${h.reps != null ? h.reps + ' reps · ' : ''}${h.inc ? 'increase' : 'same'} → ${fmt(h.next)}</span></div>
       <div class="wt" style="font-size:26px">${fmt(h.w)}</div>
       <button class="x" data-a="delH" data-ts="${h.ts}" data-id="${esc(h.id)}" aria-label="Delete entry">×</button>
     </div>`).join('') || '<p class="hint">Nothing logged yet.</p>'), 'menu');
@@ -1005,11 +1056,12 @@ function saveWarmup(){
    ===================================================================== */
 const TOUR = [
   ['👋', 'Welcome to Gym Tracker', 'Log the weight you lift. The app remembers it and tells you what to lift next time.'],
-  ['🏋️', 'Log an exercise', 'Open a program, tap an exercise and enter the weight you used. Then choose <b>Increase next time</b> or <b>Keep the same</b> and save. <b>Nothing goes up unless you choose Increase.</b>'],
+  ['🏋️', 'Log an exercise', 'Open a program, tap an exercise and enter the weight you used and the <b>reps of your weakest set</b>. Then choose <b>Increase next time</b> or <b>Keep the same</b> and save. <b>Nothing goes up unless you choose Increase.</b> When you reach {R} reps you get a reminder to go up, and after you go up the reps start again at {L}.'],
   ['🎨', 'What the colours mean', `<div class="legend">
       <div><span class="check">✓</span> Green: you logged it today</div>
       <div><span class="tag">Increase</span> You chose to go up last time</div>
-      <div><span class="tag hot">🔥 Go for it</span> {N} sessions without going up: give it your all today! You can change the number in Settings.</div></div>`],
+      <div><span class="tag">🎯 Go up?</span> You reached your top number of reps</div>
+      <div><span class="tag hot">🔥 Go for it</span> {N} sessions without more weight or reps: give it your all today! You can change the number in Settings.</div></div>`],
   ['🧱', 'Barbell total and plates', 'For barbell exercises the log screen shows the <b>total weight on the bar</b> and <b>which plates</b> to put on each side. Turn it on per exercise in <b>Menu → Exercises</b>, and set your bar and plates in <b>Menu → Settings</b>.'],
   ['🧩', 'Programs from the guide', 'In <b>Menu → Programs → Add a program from the guide</b> you can add full-body weeks (2, 3 or 4 days) built from the seven movement patterns. Choose your own exercise per pattern in <b>Menu → Settings → Movement patterns</b> and the programs update by themselves.'],
   ['🏃', 'Warm-up, rest and programs', 'Tap <b>Warm-up</b> at the top of a program to tick it off and add a note. Use <b>Start rest timer</b> inside an exercise. In <b>Menu → Programs</b> you can group exercises and set their order. Finish every exercise of a program in one day for a surprise.'],
@@ -1018,7 +1070,7 @@ const TOUR = [
 function tour(i){
   const [icon, title, text] = TOUR[i], last = i === TOUR.length - 1;
   panel(`<div style="text-align:center;padding-top:4px"><div style="font-size:60px;line-height:1.1">${icon}</div><h2>${title}</h2></div>
-    <p class="tour">${text.replace('{N}', D.settings.stuckAt || 3)}</p>
+    <p class="tour">${text.replace('{N}', D.settings.stuckAt || 3).replace('{R}', D.settings.repMax).replace('{L}', D.settings.repMin)}</p>
     <div class="dots">${TOUR.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>
     <button class="main" data-a="tour" data-i="${last ? -1 : i + 1}">${last ? "Let's go!" : 'Next'}</button>
     ${i > 0 ? `<button class="link" data-a="tour" data-i="${i - 1}">‹ Previous</button>` : ''}`);
@@ -1039,7 +1091,7 @@ function exerciseProgress(e){
   if(!logs.length) return null;
   let ups = 0;
   for(let i = 1; i < logs.length; i++) if(logs[i].w > logs[i-1].w) ups++;
-  return {e, logs: logs.length, ups, first: logs[0].w, last: logs[logs.length-1].w, max: Math.max(...logs.map(h => h.w)), series: logs.slice(-24).map(h => h.w)};
+  return {e, logs: logs.length, ups, first: logs[0].w, last: logs[logs.length-1].w, lastReps: logs[logs.length-1].reps, max: Math.max(...logs.map(h => h.w)), series: logs.slice(-24).map(h => h.w)};
 }
 
 // Calendar grid of one month; days with a workout get a coloured circle
@@ -1114,7 +1166,7 @@ function stats(){
       const delta = p.last - p.first;
       return `<div class="card">
         <div class="top"><b>${esc(p.e.name)}</b>${p.ups ? `<span class="tag">↑ ${p.ups}</span>` : ''}</div>
-        <p>${fmt(p.first)} → ${fmt(p.last)} ${esc(p.e.unit)}${delta ? ` (${delta > 0 ? '+' : ''}${fmt(delta)})` : ''} · logged ${p.logs}×</p>
+        <p>${fmt(p.first)} → ${fmt(p.last)} ${esc(p.e.unit)}${delta ? ` (${delta > 0 ? '+' : ''}${fmt(delta)})` : ''} · logged ${p.logs}×${p.lastReps != null ? ' · last set ' + p.lastReps + ' reps' : ''}</p>
         ${barTotal(p.e, p.max) != null ? `<p>🏆 Heaviest: <b>${fmt(barTotal(p.e, p.max))} kg</b> total on the bar</p>` : ''}
         ${spark(p.series)}
       </div>`;
@@ -1146,8 +1198,8 @@ function exportAll(){
 // Spreadsheet-friendly history, same columns as the old Google Sheet
 function exportCSV(){
   const rows = D.history.slice().sort((a, b) => a.ts - b.ts)
-    .map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next]);
-  const csv = toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA'], ...rows]);
+    .map(h => [stamp(h.ts), h.id, h.name, h.w, h.inc ? 'TRUE' : 'FALSE', h.next, h.reps ?? '']);
+  const csv = toCSV([['Timestamp','ExerciseID','Exercise','ActualA','IncreaseNext','NextA','Reps'], ...rows]);
   download(fileBase() + '_history.csv', '\uFEFF' + csv, 'text/csv');   // \uFEFF = BOM so Excel reads UTF-8
 }
 
@@ -1217,7 +1269,7 @@ function importCSV(text){
       if(ts == null || !id || w == null || seen.has(ts + '|' + id)) continue;
       const known = D.exercises.find(e => e.id === id);
       D.history.push({ts, id, w, name: get(r, 'exercise') || (known ? known.name : id),
-        inc: /^(true|waar|1)$/i.test(get(r, 'increasenext')), next: num(get(r, 'nexta')) ?? w});
+        inc: /^(true|waar|1)$/i.test(get(r, 'increasenext')), next: num(get(r, 'nexta')) ?? w, reps: num(get(r, 'reps'))});
       n++;
     }
     persist(); render(); toast('Imported ' + n + ' workouts');
@@ -1271,7 +1323,8 @@ const A = {
 
   // logging and rest timer
   log:  d => openLog(d.id),
-  nud:  d => { const w = num($('#lW').value) || 0; $('#lW').value = Math.max(0, Math.round((w + (+d.d) * cur.step) * 100) / 100); updateNext(); },
+  nud:  d => { const w = num($('#lW').value) || 0; $('#lW').value = Math.max(0, Math.round((w + (+d.d) * cur.step) * 100) / 100); updateNext(); syncReps(); },
+  repNud: d => { const r = num($('#lR').value) ?? D.settings.repMin; $('#lR').value = Math.max(1, Math.round(r + (+d.d))); repsTouched = true; updateRepHint(); },
   inc:  d => setInc(d.v === '1'),
   save, startRest, stopRest,
 
@@ -1328,7 +1381,8 @@ document.addEventListener('click', e => {
 });
 // Typing a weight updates the "Next time" line live
 document.addEventListener('input', e => {
-  if(e.target.id === 'lW') updateNext();
+  if(e.target.id === 'lW'){ updateNext(); syncReps(); }
+  if(e.target.id === 'lR'){ repsTouched = true; updateRepHint(); }
   // New exercise with "barbell" in its name: tick the barbell boxes automatically (only if both are still empty)
   if(e.target.id === 'eN' && /barbell/i.test(e.target.value) && !$('#eB').checked && !$('#eP').checked){
     $('#eB').checked = true; $('#eP').checked = true;
