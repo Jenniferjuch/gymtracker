@@ -72,6 +72,8 @@ li:active,.row:active{filter:brightness(.96)}
 .wt small{display:block;font:500 12px system-ui,sans-serif;color:var(--mute)}
 .tag{display:inline-block;background:var(--plate);color:var(--plate-ink);font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase;border-radius:4px;padding:2px 7px;margin-right:6px}
 .tag.hot{background:var(--hot);color:#fff}
+.tag.blue{background:var(--blue);color:#0b0b0f}
+.pat{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--plate)}
 .ico{font-size:22px;width:30px;text-align:center}
 .clip{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
@@ -200,6 +202,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
      Starting exercises ........ DEFAULTS in section 1
      "Go for it" rule .......... stuckSessions() / isStuck() in section 2
      Barbell total / plates .... barTotal() and plateSplit() in section 5
+     Movement patterns ......... PATTERNS, DEFAULT_PATTERNS, PLANS in section 1 and section 8c
      Warm-up ................... section 8a      Tutorial pages ... TOUR in section 8b
      Stats and charts .......... section 9       Backup / import .. section 10
      Buttons ................... the A = { ... } list in section 11 (data-a="name" in the HTML)
@@ -211,12 +214,15 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
    Shape of the data object D (this is also exactly what the backup file contains):
      D.settings  = {name, defaultRest, stuckAt, barWeight, plates}
                    defaultRest = seconds, stuckAt = sessions before "go for it" (0 = off),
-                   barWeight = kg, plates = plate sizes you own (kg)
+                   barWeight = kg, plates = plate sizes you own (kg),
+                   patterns = {squat:'exerciseId', hinge:'exerciseId', ...} your exercise per movement pattern
      D.exercises = [{id, name, unit, start, step, note, rest, bar, plates}]
                    rest: null = use default, 0 = no timer
                    bar = barbell exercise (shows total weight), plates = shows plate tip
      D.warmups   = [{ts, note}]                                   one per day
-     D.programs  = [{id, name, all, exerciseIds}]                 exerciseIds order = display order
+     D.programs  = [{id, name, all, exerciseIds, slots}]          exerciseIds order = display order.
+                   slots (programs from the guide) = [{p:'hinge', c:true}, ...]: a pattern per slot,
+                   c = compound. The exercise for a slot comes from D.settings.patterns
      D.history   = [{ts, id, name, w, inc, next}]                 one entry per logged exercise
    ===================================================================== */
 
@@ -249,6 +255,67 @@ const DEFAULTS = [
 ].map(a => ({id:a[0], name:a[1], unit:a[2], start:a[3], step:a[4], note:a[5], rest:null,
   bar: /barbell/i.test(a[1]), plates: /barbell/i.test(a[1])}));   // names containing "barbell" get total weight + plate tips
 
+/* ---- Movement patterns (from the "Seven Movement Patterns" guide by Champion Coaching) ----
+   Every pattern has: name, a short description, and idea lists (full gym / dumbbell only / athletic variations).
+   The ideas are only suggestions shown in the picker: tap one to add it to your exercises. */
+const PATTERNS = {
+  squat:    {name:'Squat', sub:'Knee-dominant, both legs',
+    gym:['Back squat','Front squat','Hack squat','Safety bar squat','Box squat','Belt squat','Leg press'],
+    db:['Goblet squat','DB front-rack squat','DB heels-elevated goblet squat','DB sumo squat','DB box squat'],
+    acc:['Pause back squat','Tempo back squat','Pin squat','Smith B-stance squat','Tempo goblet squat','Goblet Cossack squat']},
+  hinge:    {name:'Hinge', sub:'Hip-dominant, posterior chain',
+    gym:['Conventional deadlift','Sumo deadlift','Trap bar deadlift','Romanian deadlift (RDL)','Stiff-leg deadlift','Barbell hip thrust','Cable pull-through','Good morning'],
+    db:['DB Romanian deadlift (RDL)','DB sumo deadlift','DB hip thrust','KB swing','DB deadlift'],
+    acc:['Single-leg DB RDL','B-stance barbell RDL','Single-leg hip thrust (bench)','Nordic hamstring curl','Single-leg cable RDL','45° back extension']},
+  lunge:    {name:'Lunge', sub:'Single-leg, split stance',
+    gym:['Barbell walking lunge','Barbell Bulgarian split squat','Smith reverse lunge','Loaded step-up (barbell)','Single-leg hack squat'],
+    db:['DB walking lunge','DB reverse lunge','DB Bulgarian split squat','DB front-foot elevated split squat','DB step-up','DB lateral lunge'],
+    acc:['Deficit DB reverse lunge','Skater squat','Curtsy lunge','Single-leg step-down (box)','Cable curtsy lunge','Tempo Bulgarian split squat']},
+  vpush:    {name:'Vertical push', sub:'Press a load overhead',
+    gym:['Standing barbell strict press','Seated barbell press','Push press','Landmine press','Single-arm landmine press'],
+    db:['Seated DB shoulder press','Standing DB shoulder press','Single-arm DB shoulder press','Half-kneeling DB press','DB Z-press'],
+    acc:['Half-kneeling single-arm cable press','Tall-kneeling landmine press','Pike push-up','DB Arnold press','Bottoms-up KB press']},
+  hpush:    {name:'Horizontal push', sub:'Press a load away from the chest',
+    gym:['Barbell bench press','Incline bench press','Close-grip bench press','Dips (forward lean)','Smith machine bench press'],
+    db:['Flat DB bench press','Incline DB bench press','Single-arm DB bench press','DB floor press','Weighted push-up'],
+    acc:['Single-arm cable chest press','Archer push-up','Decline push-up','TRX chest press','DB Svend press']},
+  vpull:    {name:'Vertical pull', sub:'Pull a load from above',
+    gym:['Pull-up','Chin-up','Neutral-grip pull-up','Weighted pull-up','Lat pulldown'],
+    db:['Chin-up (doorway bar)','Pull-up (doorway bar)','Banded lat pulldown'],
+    acc:['Single-arm lat pulldown','Half-kneeling single-arm cable pulldown','Archer pull-up','Eccentric chin-up','Tempo pull-up','Scapular pull-up']},
+  hpull:    {name:'Horizontal pull', sub:'Row a load toward the torso',
+    gym:['Barbell bent-over row','Pendlay row','T-bar row','Seated cable row','Chest-supported row (machine)','Landmine row'],
+    db:['Bent-over DB row','Single-arm DB row','Chest-supported DB row','Inverted row'],
+    acc:['Bird dog cable row','Half-kneeling single-arm cable row','Meadows row','Renegade row','Single-arm bench row']},
+  rotation: {name:'Rotation', sub:'Produce trunk rotation under load',
+    gym:['Cable woodchop (high to low)','Cable lift (low to high)','Landmine rainbow','Standing cable rotation','Rotational ball slam'],
+    db:['Standing DB rotation','DB woodchopper','DB rotational press','Weighted Russian twist'],
+    acc:['Half-kneeling cable chop','Tall-kneeling cable lift','Half-kneeling DB rotation','Side plank with reach-under']},
+  antirot:  {name:'Anti-rotation', sub:'Resist trunk rotation',
+    gym:['Pallof press (cable)','Single-arm cable row (anti-rotational)','Single-arm landmine press (standing)'],
+    db:['Banded Pallof press','Renegade row','Suitcase carry','Plank with shoulder tap'],
+    acc:['Half-kneeling Pallof press (cable)','Cable dead bug','Dead bug','Bird dog','Side plank (loaded)','Body saw']},
+  carry:    {name:'Carry', sub:'Loaded gait: grip, posture, bracing',
+    gym:['Trap bar carry','Sandbag bear-hug carry','Zercher carry (barbell)','Sled push','Sled drag','Yoke carry','Plate pinch carry'],
+    db:["DB farmer's carry",'DB suitcase carry','DB front-rack carry','DB overhead carry (waiter walk)','KB rack walk','KB bottoms-up walk'],
+    acc:[]}
+};
+
+// Which of YOUR exercises is used for each pattern at the start. '' = nothing chosen yet. Change it in Settings → Movement patterns.
+const DEFAULT_PATTERNS = {squat:'squat', hinge:'rdl', lunge:'bulgarian', vpush:'shoulder', hpush:'chest_press',
+                          vpull:'latpull_down', hpull:'cable_row', rotation:'', antirot:'', carry:''};
+
+// The example weeks from the guide. Each day is a list of patterns; a "+" marks a compound (heavy) slot.
+const PLANS = [
+  {id:'two',   short:'2-day', name:'Two full-body days',   sub:'The essentials',
+   days:['squat+ hpull+ hinge vpush antirot carry', 'hinge+ hpush+ lunge hpull rotation carry']},
+  {id:'three', short:'3-day', name:'Three full-body days', sub:'All seven patterns',
+   days:['squat+ vpull+ hinge hpush rotation carry', 'hinge+ vpush+ lunge hpull antirot rotation', 'lunge+ hpull+ hinge vpull rotation carry']},
+  {id:'four',  short:'4-day', name:'Four full-body days',  sub:'All seven patterns',
+   days:['squat+ vpull+ hinge vpush antirot carry', 'hpush+ hinge+ lunge hpull rotation antirot',
+         'lunge+ hpull+ squat hpush rotation carry', 'vpush+ hinge+ vpull hpull carry']}
+];
+
 // The built-in program that always lists every exercise
 const ALL_PROGRAM = {id:'all_workouts', name:'All Workouts', all:true, exerciseIds:[]};
 
@@ -260,6 +327,7 @@ function normalize(d){
   if(!Array.isArray(d.warmups))   d.warmups = [];
   if(!Array.isArray(d.programs))  d.programs = [];
   d.settings = {name:'', defaultRest:120, stuckAt:3, barWeight:20, plates:[25, 20, 15, 10, 5, 2.5, 1.25], ...d.settings};
+  d.settings.patterns = {...DEFAULT_PATTERNS, ...d.settings.patterns};   // your exercise per movement pattern
   if(!d.settings.name) d.settings.name = store.get('gym_name');      // name from older versions
   if(!d.v || d.v < 2) d.exercises.forEach(e => { if(!e.rest) e.rest = null; });   // old "0" meant "not set"
   d.exercises.forEach(e => {
@@ -321,7 +389,7 @@ function move(arr, i, dir){
 }
 
 // Short message at the bottom of the screen
-function toast(t){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), 2400); }
+function toast(t, ms = 2400){ const e = $('#toast'); e.textContent = t; e.classList.add('on'); setTimeout(() => e.classList.remove('on'), ms); }
 
 // Most recent history entry for an exercise (or null)
 function latest(id){
@@ -334,8 +402,13 @@ function latest(id){
 const loggedToday = id => D.history.some(h => h.id === id && new Date(h.ts).toDateString() === new Date().toDateString());
 
 // The exercises of a program, in the program's own order
-const programExercises = p => p.all
-  ? D.exercises
+// The exercise you chose for a movement pattern (or null if none)
+const patternExercise = pid => D.exercises.find(e => e.id === D.settings.patterns[pid]) || null;
+
+// Programs from the guide (p.slots) look up their exercises through your pattern choices; empty patterns are skipped.
+const programExercises = p => p.slots
+  ? [...new Set(p.slots.map(sl => patternExercise(sl.p)).filter(Boolean))]
+  : p.all ? D.exercises
   : p.exerciseIds.map(id => D.exercises.find(e => e.id === id)).filter(Boolean);
 
 // Programs where every exercise is logged today (empty programs never count)
@@ -433,25 +506,38 @@ function updateClock(){
 function renderPrograms(){
   $('#list').innerHTML = D.programs.map(p => {
     const n = programExercises(p).length;
-    const text = p.all ? 'Every exercise in your library' : `${n} exercise${n === 1 ? '' : 's'}`;
+    const text = p.all ? 'Every exercise in your library' : p.slots ? `${p.slots.length} patterns · from the guide` : `${n} exercise${n === 1 ? '' : 's'}`;
     return `<li data-a="program" data-id="${esc(p.id)}"><div class="nm"><b>${esc(p.name)}</b><span>${text}</span></div><div class="wt">›</div></li>`;
   }).join('');
 }
 
+// One exercise row. `slot` (only for programs from the guide) adds a small pattern label above the name.
+function exerciseRow(e, slot){
+  const l = latest(e.id);
+  const rec = l ? l.next : e.start;               // recommended weight for next time
+  const up = l && l.next > l.w;                   // last time you chose "increase"
+  const done = loggedToday(e.id);
+  const stuck = !done && isStuck(e.id);           // brown "go for it" row
+  const badge = stuck ? '<span class="tag hot">🔥 Go for it</span>' : (up ? '<span class="tag">Increase</span>' : '');
+  const sub = !l ? 'Not logged yet' : badge + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
+  const label = slot ? `<small class="pat">${esc(PATTERNS[slot.p].name)} · ${slot.c ? 'compound' : 'accessory'}</small>` : '';
+  return `<li class="${done ? 'done' : stuck ? 'stuck' : ''}" data-a="log" data-id="${esc(e.id)}">
+    ${done ? '<span class="check" aria-label="Completed today">✓</span>' : ''}
+    <div class="nm">${label}<b>${esc(e.name)}</b><span>${sub}</span></div>
+    <div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
+}
+
+// A pattern slot where you have not chosen an exercise yet: tapping it opens the picker
+function emptySlotRow(slot){
+  return `<li data-a="pickPattern" data-p="${slot.p}" data-from="program">
+    <div class="nm"><small class="pat">${esc(PATTERNS[slot.p].name)} · ${slot.c ? 'compound' : 'accessory'}</small>
+    <b>Choose your ${esc(PATTERNS[slot.p].name.toLowerCase())} exercise</b><span>Tap to pick one</span></div><div class="wt">+</div></li>`;
+}
+
 function renderProgram(p){
-  const rows = programExercises(p).map(e => {
-    const l = latest(e.id);
-    const rec = l ? l.next : e.start;               // recommended weight for next time
-    const up = l && l.next > l.w;                   // last time you chose "increase"
-    const done = loggedToday(e.id);
-    const stuck = !done && isStuck(e.id);      // brown "go for it" row
-    const badge = stuck ? '<span class="tag hot">🔥 Go for it</span>' : (up ? '<span class="tag">Increase</span>' : '');
-    const sub = !l ? 'Not logged yet' : badge + 'Last ' + fmt(l.w) + ' on ' + dShort(l.ts);
-    return `<li class="${done ? 'done' : stuck ? 'stuck' : ''}" data-a="log" data-id="${esc(e.id)}">
-      ${done ? '<span class="check" aria-label="Completed today">✓</span>' : ''}
-      <div class="nm"><b>${esc(e.name)}</b><span>${sub}</span></div>
-      <div class="wt">${fmt(rec)}<small>${esc(e.unit)}</small></div></li>`;
-  });
+  const rows = p.slots
+    ? p.slots.map(sl => { const e = patternExercise(sl.p); return e ? exerciseRow(e, sl) : emptySlotRow(sl); })
+    : programExercises(p).map(e => exerciseRow(e));
   // The warm-up check sits at the top of every program
   const wt = warmupToday(), lastW = D.warmups.slice().sort((a, b) => b.ts - a.ts)[0];
   const warmRow = `<li class="${wt ? 'done' : ''}" data-a="warmup">${wt ? '<span class="check" aria-label="Completed today">✓</span>' : ''}
@@ -650,6 +736,8 @@ function settings(){
     <input class="field" id="sN" value="${esc(D.settings.name)}" placeholder="e.g. Sam">
 
     <p class="sec">Training</p>
+    <button class="alt" style="margin-top:0" data-a="patterns" data-from="settings">🧩 Movement patterns</button>
+    <p class="hint" style="margin:6px 0 0">Choose your exercise for squat, hinge, push, pull... Programs from the guide follow your choices.</p>
     <label>Default rest time in seconds (120 = 2 minutes, 0 = no timer)</label>
     <input class="field" id="sR" inputmode="numeric" value="${D.settings.defaultRest}">
     <label>"Go for it" reminder after how many sessions without an increase? (0 = off)</label>
@@ -689,8 +777,10 @@ function manage(){
     `<button class="main" style="margin-top:16px" data-a="edit" data-id="">Add exercise</button>`, 'menu');
 }
 
-function edit(id){
-  const e = D.exercises.find(x => x.id === id) || {name:'', unit:'kg', start:'', step:'', note:'', rest:null, bar:false, plates:false};
+let pendingPattern = null;   // set when a new exercise is created from a guide idea: it becomes the exercise for that pattern
+function edit(id, preset){
+  pendingPattern = preset && preset.pattern || null;
+  const e = D.exercises.find(x => x.id === id) || {name:'', unit:'kg', start:'', step:'', note:'', rest:null, bar:false, plates:false, ...preset};
   panel(`<h2>${id ? 'Edit exercise' : 'New exercise'}</h2>
     <label>Name</label><input class="field" id="eN" value="${esc(e.name)}">
     <label>Unit (e.g. kg, kg/side)</label><input class="field" id="eU" value="${esc(e.unit)}">
@@ -704,7 +794,7 @@ function edit(id){
     <p class="hint" style="margin:6px 0 0">Both need a unit like kg/side.</p>
     <p class="next" id="eM" style="margin-top:12px"></p>
     <button class="main" data-a="saveEx" data-id="${esc(id)}">Save</button>
-    ${id ? `<button class="alt danger" data-a="delEx" data-id="${esc(id)}">Delete exercise</button>` : ''}`, 'manage');
+    ${id ? `<button class="alt danger" data-a="delEx" data-id="${esc(id)}">Delete exercise</button>` : ''}`, pendingPattern ? 'backPick' : 'manage');
 }
 
 function saveEx(id){
@@ -719,8 +809,15 @@ function saveEx(id){
     bar: $('#eB').checked, plates: $('#eP').checked
   };
   const existing = D.exercises.find(x => x.id === id);
+  let newId = null;
   if(existing) Object.assign(existing, fields);
-  else D.exercises.push({id: uniqueId(name, D.exercises, 'exercise'), ...fields});
+  else { newId = uniqueId(name, D.exercises, 'exercise'); D.exercises.push({id: newId, ...fields}); }
+  if(newId && pendingPattern){                       // created from a guide idea: use it for that pattern
+    D.settings.patterns[pendingPattern] = newId; pendingPattern = null;
+    persist(); render();
+    if(patFrom === 'program') close(); else openPatterns();
+    return;
+  }
   persist(); render(); manage();
 }
 
@@ -730,10 +827,12 @@ function managePrograms(){
     D.programs.map(p => {
       const n = programExercises(p).length;
       return `<div class="row" ${p.all ? 'style="cursor:default"' : `data-a="editProgram" data-id="${esc(p.id)}"`}>
-        <div class="nm"><b>${esc(p.name)}</b><span>${p.all ? 'Automatically includes every exercise' : n + ' exercises'}</span></div>
-        ${p.all ? '<span class="tag">Default</span>' : '›'}</div>`;
+        <div class="nm"><b>${esc(p.name)}</b><span>${p.all ? 'Automatically includes every exercise' : p.slots ? p.slots.length + ' patterns · follows your choices' : n + ' exercises'}</span></div>
+        ${p.all ? '<span class="tag">Default</span>' : p.slots ? '<span class="tag blue">Guide</span>' : '›'}</div>`;
     }).join('') +
-    `<button class="main" style="margin-top:16px" data-a="editProgram" data-id="">Create program</button>`, 'menu');
+    `<button class="main" style="margin-top:16px" data-a="editProgram" data-id="">Create program</button>
+     <button class="alt" data-a="plans">Add a program from the guide</button>
+     <button class="alt" data-a="patterns" data-from="managePrograms">Choose your exercise per pattern</button>`, 'menu');
 }
 
 // While editing, changes live in `draft` and are only copied to the program on Save.
@@ -741,8 +840,26 @@ let draft = null;   // {id, name, ids: [exercise ids in order]}
 
 function editProgram(id){
   const p = D.programs.find(x => x.id === id);
-  draft = {id, name: p ? p.name : '', ids: p ? [...p.exerciseIds] : []};
-  drawProgramEditor();
+  draft = {id, name: p ? p.name : '', ids: p ? [...p.exerciseIds] : [], slots: p && p.slots ? p.slots.map(sl => ({...sl})) : null};
+  if(draft.slots) drawSlotEditor(); else drawProgramEditor();
+}
+// Editor for programs from the guide: rename and reorder (the exercises come from your pattern choices)
+function drawSlotEditor(){
+  const scroll = $('#sheet').scrollTop;
+  panel(`<h2>Edit program</h2>
+    <label>Program name</label>
+    <input class="field" id="pN" value="${esc(draft.name)}">
+    <p class="hint" style="margin-top:16px">This program follows your movement patterns. Use the arrows to change the order.</p>` +
+    draft.slots.map((sl, i) => { const e = patternExercise(sl.p); return `<div class="row" style="cursor:default">
+      <div class="nm"><small class="pat">${sl.c ? 'Compound' : 'Accessory'}</small><b>${esc(PATTERNS[sl.p].name)}</b><span>${e ? esc(e.name) : 'No exercise chosen yet'}</span></div>
+      <button class="x" data-a="slMove" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button>
+      <button class="x" data-a="slMove" data-i="${i}" data-d="1" ${i === draft.slots.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+    </div>`; }).join('') +
+    `<button class="alt" style="margin-top:16px" data-a="patterns" data-from="managePrograms">Choose your exercise per pattern</button>
+     <p class="next" id="pM" style="margin-top:12px"></p>
+     <button class="main" data-a="saveProgram">Save program</button>
+     <button class="alt danger" data-a="delProgram">Delete program</button>`, 'managePrograms');
+  $('#sheet').scrollTop = scroll;
 }
 function drawProgramEditor(){
   const scroll = $('#sheet').scrollTop;                                   // keep the scroll position when redrawing
@@ -772,6 +889,11 @@ function saveProgram(){
   syncDraftName();
   const name = draft.name.trim();
   if(!name){ $('#pM').textContent = 'Please enter a program name.'; return; }
+  if(draft.slots){                                   // program from the guide: only name and order can change
+    const g = D.programs.find(x => x.id === draft.id);
+    g.name = name; g.slots = draft.slots;
+    persist(); render(); managePrograms(); return;
+  }
   if(!draft.ids.length){ $('#pM').textContent = 'Choose at least one exercise.'; return; }
   const p = D.programs.find(x => x.id === draft.id);
   if(p){ p.name = name; p.exerciseIds = draft.ids; }
@@ -790,6 +912,66 @@ function hist(){
     </div>`).join('') || '<p class="hint">Nothing logged yet.</p>'), 'menu');
 }
 
+
+/* =====================================================================
+   8c. MOVEMENT PATTERNS AND PROGRAMS FROM THE GUIDE
+   1) Movement patterns screen: choose ONE of your exercises per pattern (D.settings.patterns).
+   2) Programs from the guide: each day is a list of pattern "slots". The exercise shown for a slot is
+      whatever you chose for that pattern, so changing a choice changes every program that uses it.
+   ===================================================================== */
+let patBack = 'settings';   // which screen the patterns list goes back to
+let patFrom = 'settings';   // 'settings' (opened from the list) or 'program' (opened from an empty slot)
+let pickPid = 'squat';      // the pattern being picked
+
+function openPatterns(){
+  panel(`<h2>Movement patterns</h2>
+    <p class="hint">Choose the exercise you use for each pattern. Programs from the guide follow these choices.</p>` +
+    Object.entries(PATTERNS).map(([id, P]) => { const e = patternExercise(id);
+      return `<div class="row" data-a="pickPattern" data-p="${id}" data-from="settings">
+        <div class="nm"><b>${P.name}</b><span>${e ? esc(e.name) : 'Not set'}</span></div>›</div>`; }).join(''), patBack);
+}
+
+function pickPattern(){
+  const P = PATTERNS[pickPid], chosen = D.settings.patterns[pickPid] || '';
+  const row = (id, name, sub) => `<div class="row" data-a="setPattern" data-id="${esc(id)}">
+    <span class="box ${id === chosen ? 'on' : ''}">✓</span><div class="nm"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div></div>`;
+  const have = n => D.exercises.some(e => e.name.toLowerCase() === n.toLowerCase());
+  const ideas = (title, list) => {
+    const fresh = list.filter(n => !have(n));          // hide ideas you already have as an exercise
+    return fresh.length ? `<p class="sec">${title}</p>` + fresh.map(n =>
+      `<div class="row" data-a="newIdea" data-n="${esc(n)}"><span class="ico">＋</span><div class="nm"><b>${esc(n)}</b></div></div>`).join('') : '';
+  };
+  panel(`<h2>${P.name}</h2><p class="hint">${P.sub}. Which exercise do you use?</p>` +
+    row('', 'None (skip this pattern)', '') +
+    D.exercises.map(e => row(e.id, e.name, e.unit)).join('') +
+    ideas('Add from the guide · full gym', P.gym) + ideas('Add from the guide · dumbbell only', P.db) + ideas('Add from the guide · athletic variations', P.acc),
+    patFrom === 'settings' ? 'patternsList' : '');
+}
+
+// A rough unit guess for exercises added from the guide (you can change it in the form)
+const guessUnit = n => /dumbbell|\bDB\b|\bKB\b|goblet/i.test(n) ? 'kg/hand' : /barbell|deadlift|back squat|front squat|good morning|landmine/i.test(n) ? 'kg/side' : 'kg';
+
+function plans(){
+  panel(`<h2>Programs from the guide</h2>
+    <p class="hint">Full-body weeks built from the seven movement patterns. Each day becomes its own program and uses the exercises you chose in Movement patterns.</p>` +
+    PLANS.map(pl => `<div class="row" data-a="addPlan" data-id="${pl.id}">
+      <div class="nm"><b>${pl.name}</b><span>${pl.days.length} programs · ${pl.sub}</span></div><span class="ico">＋</span></div>`).join(''), 'managePrograms');
+}
+function addPlan(id){
+  const pl = PLANS.find(x => x.id === id);
+  let added = 0;
+  pl.days.forEach((day, i) => {
+    const name = pl.short + ' · Day ' + (i + 1);
+    if(D.programs.some(p => p.name === name)) return;                 // already added before
+    D.programs.push({id: uniqueId(name, D.programs, 'program'), name, all:false, exerciseIds:[],
+      slots: day.split(' ').map(t => ({p: t.replace('+', ''), c: t.endsWith('+')}))});
+    added++;
+  });
+  persist(); render(); managePrograms();
+  const unset = [...new Set(pl.days.join(' ').split(' ').map(t => t.replace('+', '')))].filter(k => !patternExercise(k)).map(k => PATTERNS[k].name);
+  toast(!added ? 'Those programs were already added' :
+        added + ' programs added.' + (unset.length ? ' Still to choose: ' + unset.join(', ') + '.' : ''), unset.length ? 5000 : 2400);
+}
 
 /* =====================================================================
    8a. WARM-UP
@@ -829,6 +1011,7 @@ const TOUR = [
       <div><span class="tag">Increase</span> You chose to go up last time</div>
       <div><span class="tag hot">🔥 Go for it</span> {N} sessions without going up: give it your all today! You can change the number in Settings.</div></div>`],
   ['🧱', 'Barbell total and plates', 'For barbell exercises the log screen shows the <b>total weight on the bar</b> and <b>which plates</b> to put on each side. Turn it on per exercise in <b>Menu → Exercises</b>, and set your bar and plates in <b>Menu → Settings</b>.'],
+  ['🧩', 'Programs from the guide', 'In <b>Menu → Programs → Add a program from the guide</b> you can add full-body weeks (2, 3 or 4 days) built from the seven movement patterns. Choose your own exercise per pattern in <b>Menu → Settings → Movement patterns</b> and the programs update by themselves.'],
   ['🏃', 'Warm-up, rest and programs', 'Tap <b>Warm-up</b> at the top of a program to tick it off and add a note. Use <b>Start rest timer</b> inside an exercise. In <b>Menu → Programs</b> you can group exercises and set their order. Finish every exercise of a program in one day for a surprise.'],
   ['💾', 'Your data', 'Everything is stored on this phone only. Use <b>Menu → Settings → Export backup</b> every now and then. Your progress and workouts per month are under <b>Menu → Stats</b>. You can open this tour again from the menu.']
 ];
@@ -1099,12 +1282,23 @@ const A = {
   delEx:  d => {
     if(!confirm('Delete this exercise? Past workouts stay in your history.')) return;
     D.exercises = D.exercises.filter(e => e.id !== d.id);
+    Object.keys(D.settings.patterns).forEach(k => { if(D.settings.patterns[k] === d.id) D.settings.patterns[k] = ''; });
     D.programs.forEach(p => { p.exerciseIds = p.exerciseIds.filter(id => id !== d.id); });
     persist(); render(); manage();
   },
 
   // programs
   editProgram: d => editProgram(d.id),
+  slMove: d => { syncDraftName(); move(draft.slots, +d.i, +d.d); drawSlotEditor(); },
+  plans, addPlan: d => addPlan(d.id),
+
+  // movement patterns
+  patterns:     d => { patBack = d.from || 'settings'; openPatterns(); },
+  patternsList: () => openPatterns(),
+  pickPattern:  d => { pickPid = d.p; patFrom = d.from || 'settings'; pickPattern(); },
+  backPick:     () => pickPattern(),
+  setPattern:   d => { D.settings.patterns[pickPid] = d.id; persist(); render(); if(patFrom === 'program') close(); else openPatterns(); },
+  newIdea:      d => edit('', {name: d.n, unit: guessUnit(d.n), bar: /barbell/i.test(d.n), plates: /barbell/i.test(d.n), pattern: pickPid}),
   pgToggle: d => {                                   // add to / remove from the program
     syncDraftName();
     draft.ids = draft.ids.includes(d.id) ? draft.ids.filter(x => x !== d.id) : [...draft.ids, d.id];
